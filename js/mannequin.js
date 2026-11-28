@@ -1,5 +1,6 @@
 // ============================================================================
-// 3D-Übungsanimation: anonymes Männchen, Zielmuskeln farbig hervorgehoben.
+// 3D-Übungsanimation: realistischer menschlicher Körper (MakeHuman, CC0) mit
+// Skelett, Zielmuskeln farbig hervorgehoben.
 // Wird komplett im Browser berechnet (Three.js, lokal unter vendor/ abgelegt)
 // → keine Videodateien, kein Speicherverbrauch in Supabase, funktioniert offline.
 //
@@ -16,7 +17,7 @@
 // ============================================================================
 
 const COLORS = {
-  bg: 0x0e0e10, body: 0x8a8f98, muscle: 0xa3a8b0, primary: 0xf2c14e, secondary: 0x9c7d2a,
+  bg: 0x0e0e10, skin: 0xb2b5bb, body: 0xb2b5bb, primary: 0xf2c14e, secondary: 0x9c7d2a,
   steel: 0x6b7078, plate: 0x2b2d31, floor: 0x18191c, pad: 0x2c2d31,
 };
 
@@ -44,6 +45,49 @@ export function loadThree() {
     });
   }
   return threePromise;
+}
+
+// Körpermodell (models/human.json + .bin) einmalig laden und zwischenspeichern
+let humanPromise = null;
+export function loadHuman() {
+  if (!humanPromise) {
+    humanPromise = (async () => {
+      const [meta, buf] = await Promise.all([
+        fetch("models/human.json").then((r) => r.json()),
+        fetch("models/human.bin").then((r) => r.arrayBuffer()),
+      ]);
+      const n = meta.vertexCount;
+      const o = meta.offsets;
+      const IndexArr = meta.indexType === "uint16" ? Uint16Array : Uint32Array;
+      const index = new IndexArr(buf, o.index, meta.triangleCount * 3);
+      // Nachbarschaft der Punkte (für weiche Muskel-Übergänge)
+      const sets = Array.from({ length: n }, () => new Set());
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i], b = index[i + 1], c = index[i + 2];
+        sets[a].add(b); sets[a].add(c); sets[b].add(a); sets[b].add(c); sets[c].add(a); sets[c].add(b);
+      }
+      const adjStart = new Uint32Array(n + 1);
+      let total = 0;
+      for (let i = 0; i < n; i++) { adjStart[i] = total; total += sets[i].size; }
+      adjStart[n] = total;
+      const adj = new Uint32Array(total);
+      for (let i = 0, k = 0; i < n; i++) for (const j of sets[i]) adj[k++] = j;
+      return {
+        meta,
+        position: new Float32Array(buf, o.position, n * 3),
+        index,
+        skinIndex: new Uint8Array(buf, o.skinIndex, n * 4),
+        skinWeight: new Float32Array(buf, o.skinWeight, n * 4),
+        muscle: new Uint8Array(buf, o.muscle, n),
+        adj,
+        adjStart,
+      };
+    })().catch((e) => {
+      humanPromise = null;
+      throw e;
+    });
+  }
+  return humanPromise;
 }
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -93,6 +137,9 @@ export async function createExerciseViewer(container, exercise) {
   key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.8, bottom: -1.2, near: 0.5, far: 12 });
   scene.add(key);
+  const back = new THREE.DirectionalLight(0xdfe4ee, 0.45);
+  back.position.set(-1.5, 3, -4);
+  scene.add(back);
   const rim = new THREE.DirectionalLight(0xc9a227, 0.35);
   rim.position.set(-3, 2.5, -3);
   scene.add(rim);
@@ -126,203 +173,129 @@ export async function createExerciseViewer(container, exercise) {
     parent.add(g);
     return g;
   };
-  // Muskel-Formen: "spindle" = Muskelbauch (spitz zulaufend), "tear" = Tropfen
-  // (unten voller, z. B. innerer Oberschenkel), "ball" = Kugel/Ellipsoid.
-  const lathe = (fn) => {
-    const pts = [];
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      pts.push(new THREE.Vector2(Math.max(0.0001, fn(t)), 1 - 2 * t));
-    }
-    pts.reverse(); // von unten nach oben → Normalen zeigen nach außen
-    const g = new THREE.LatheGeometry(pts, 24);
-    g.computeVertexNormals();
-    return g;
-  };
-  const SHAPES = {
-    ball: new THREE.SphereGeometry(1, 28, 18),
-    spindle: lathe((t) => Math.pow(Math.sin(Math.PI * t), 0.5)),
-    tear: lathe((t) => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.5)),
-    cap: lathe((t) => Math.pow(Math.sin(Math.PI * (1 - Math.pow(1 - t, 0.62))), 0.45)),
-  };
-  const muscleMats = {};
-  // muscle(parent, gruppe, position, skalierung, [rotX, rotY, rotZ], form)
-  const muscle = (parent, name, p, s, r, shape = "spindle") => {
-    if (!muscleMats[name]) muscleMats[name] = M(COLORS.muscle, { roughness: 0.42 });
-    const m = new THREE.Mesh(SHAPES[shape], muscleMats[name]);
-    m.position.set(...p);
-    m.scale.set(...s);
-    if (r) m.rotation.set(...r);
-    parent.add(m);
-    return m;
-  };
-  // Körperteile mit organischem Profil (statt einfacher Zylinder)
-  const bodyLathe = (len, profile, scaleZ = 1) => {
-    const pts = [];
-    for (let i = 0; i <= 20; i++) {
-      const t = i / 20;
-      pts.push(new THREE.Vector2(Math.max(0.001, profile(t)), -t * len));
-    }
-    pts.reverse();
-    const g = new THREE.LatheGeometry(pts, 28);
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, bodyMat);
-    m.scale.z = scaleZ;
-    return m;
-  };
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const smooth = (stops) => (t) => {
-    for (let i = 1; i < stops.length; i++) {
-      if (t <= stops[i][0]) {
-        const [t0, r0] = stops[i - 1];
-        const [t1, r1] = stops[i];
-        const k = (t - t0) / (t1 - t0);
-        return lerp(r0, r1, 0.5 - 0.5 * Math.cos(Math.PI * k));
-      }
-    }
-    return stops[stops.length - 1][1];
-  };
+  // ---------- Figur: realistischer Körper (MakeHuman, CC0) mit Skelett ----------
+  const H = await loadHuman();
+  const nV = H.meta.vertexCount;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(H.position, 3));
+  geo.setIndex(new THREE.BufferAttribute(H.index, 1));
+  geo.setAttribute("skinIndex", new THREE.BufferAttribute(H.skinIndex, 4));
+  geo.setAttribute("skinWeight", new THREE.BufferAttribute(H.skinWeight, 4));
+  geo.computeVertexNormals();
+  const hlArr = new Float32Array(nV * 2);
+  geo.setAttribute("hl", new THREE.BufferAttribute(hlArr, 2));
 
-  // ---------- Figur ----------
-  const root = G(scene);
-  const pelvis = ball(1, [0, -0.01, 0]);
-  pelvis.scale.set(0.155, 0.1, 0.105);
-  root.add(pelvis);
-  const spine = G(root, [0, 0.02, 0]);
-  // Rumpf: schmale Taille, breiter Brustkorb (V-Form)
-  const torso = bodyLathe(0.56, smooth([[0, 0.09], [0.06, 0.165], [0.13, 0.178], [0.28, 0.172], [0.5, 0.15], [0.7, 0.13], [0.84, 0.136], [0.94, 0.12], [1, 0.06]]), 0.55);
-  torso.position.y = 0.55;
-  spine.add(torso);
-  const shoulderBridge = ball(1, [0, 0.5, -0.005]);
-  shoulderBridge.scale.set(0.2, 0.06, 0.09);
-  spine.add(shoulderBridge);
-  const neck = limb(0.11, 0.052, 0.064);
-  neck.position.y = 0.62;
-  spine.add(neck);
-  const head = ball(1, [0, 0.715, 0.008]);
-  head.scale.set(0.082, 0.104, 0.096);
-  spine.add(head);
-  [1, -1].forEach((s2) => {
-    const scm = new THREE.Mesh(SHAPES.spindle, bodyMat);
-    scm.position.set(s2 * 0.028, 0.6, 0.028);
-    scm.scale.set(0.016, 0.06, 0.016);
-    scm.rotation.set(-0.35, 0, s2 * -0.35);
-    spine.add(scm);
-  });
-  const spineTop = G(spine, [0, 0.52, 0]);
+  const boneBy = {};
+  const boneList = [];
+  const metaBy = {};
+  H.meta.bones.forEach((b) => (metaBy[b.name] = b));
+  for (const b of H.meta.bones) {
+    const bone = new THREE.Bone();
+    bone.name = b.name;
+    const ph = b.parent ? metaBy[b.parent].head : [0, 0, 0];
+    bone.position.set(b.head[0] - ph[0], b.head[1] - ph[1], b.head[2] - ph[2]);
+    if (b.parent) boneBy[b.parent].add(bone);
+    boneBy[b.name] = bone;
+    boneList.push(bone);
+  }
+  const pulseU = { value: 0 };
+  const skinMat = new THREE.MeshStandardMaterial({ color: COLORS.skin, roughness: 0.58, metalness: 0.02, skinning: true });
+  skinMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPulse = pulseU;
+    sh.uniforms.uPrim = { value: new THREE.Color(COLORS.primary) };
+    sh.uniforms.uSec = { value: new THREE.Color(COLORS.secondary) };
+    sh.vertexShader = "attribute vec2 hl;\nvarying vec2 vHl;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vHl = hl;");
+    sh.fragmentShader =
+      "uniform float uPulse;\nuniform vec3 uPrim;\nuniform vec3 uSec;\nvarying vec2 vHl;\n" +
+      sh.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          "#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSec, clamp(vHl.y, 0.0, 1.0) * 0.85);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uPrim, clamp(vHl.x, 0.0, 1.0) * 0.95);"
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\n  totalEmissiveRadiance += uPrim * clamp(vHl.x, 0.0, 1.0) * (0.16 + 0.16 * uPulse) + uSec * clamp(vHl.y, 0.0, 1.0) * 0.06;"
+        );
+  };
+  skinMat.customProgramCacheKey = () => "human-highlight";
+  const body = new THREE.SkinnedMesh(geo, skinMat);
+  body.frustumCulled = false;
+  const root = boneBy.root;
+  body.add(root);
+  scene.add(body);
+  body.updateMatrixWorld(true);
+  body.bind(new THREE.Skeleton(boneList));
 
-  // Brust: je Seite oberer (Schlüsselbein-) und unterer (Brustbein-) Anteil
-  [1, -1].forEach((s) => {
-    muscle(spine, "chest", [s * 0.078, 0.44, 0.086], [0.07, 0.05, 0.034], [0, 0, s * -0.15], "ball");
-    muscle(spine, "chest", [s * 0.072, 0.405, 0.084], [0.072, 0.052, 0.036], [0, 0, s * 0.12], "ball");
-    muscle(spine, "chest", [s * 0.14, 0.445, 0.058], [0.035, 0.06, 0.03], [0, 0, s * 1.2]);
-  });
-  // Sixpack (3 Reihen) + unterer Bauch + Linea alba als Lücke
-  [0.305, 0.245, 0.185].forEach((y) =>
-    [1, -1].forEach((s) => muscle(spine, "abs", [s * 0.026, y, 0.084 - (0.305 - y) * 0.07], [0.025, 0.027, 0.012], null, "ball"))
-  );
-  [1, -1].forEach((s) => muscle(spine, "abs", [s * 0.026, 0.115, 0.072], [0.025, 0.05, 0.012], null, "ball"));
-  // Seitliche Bauchmuskeln + Sägezahnmuskel
-  [1, -1].forEach((s) => {
-    muscle(spine, "obliques", [s * 0.112, 0.19, 0.04], [0.038, 0.095, 0.04], [0.2, 0, s * -0.2], "ball");
-    muscle(root, "obliques", [s * 0.118, 0.04, 0.02], [0.03, 0.05, 0.035], [0, 0, s * -0.4], "ball");
-    [0.37, 0.335, 0.3].forEach((y, i) => muscle(spine, "obliques", [s * (0.135 - i * 0.004), y, 0.055 - i * 0.004], [0.013, 0.03, 0.014], [0, 0, s * 0.9], "ball"));
-  });
-  // Trapez: oberer Teil (Nacken→Schulter), mittlerer + unterer Teil auf dem Rücken
-  [1, -1].forEach((s) => muscle(spine, "traps", [s * 0.07, 0.545, -0.02], [0.035, 0.09, 0.04], [0, 0, s * 1.25]));
-  muscle(spine, "traps", [0, 0.475, -0.085], [0.1, 0.07, 0.028], null, "ball");
-  muscle(spine, "traps", [0, 0.37, -0.084], [0.035, 0.085, 0.018], null, "spindle");
-  // Oberer Rücken: Rautenmuskeln + großer Rundmuskel
-  [1, -1].forEach((s) => {
-    muscle(spine, "upperBack", [s * 0.055, 0.41, -0.088], [0.032, 0.06, 0.018], [0, 0, s * 0.5]);
-    muscle(spine, "upperBack", [s * 0.135, 0.42, -0.06], [0.03, 0.05, 0.03], [0, 0, s * -0.9]);
-  });
-  // Latissimus: breite "Flügel", oben weit, unten schmal
-  [1, -1].forEach((s) => {
-    muscle(spine, "lats", [s * 0.118, 0.32, -0.062], [0.062, 0.15, 0.04], [0.1, 0, s * -0.3], "tear");
-    muscle(spine, "lats", [s * 0.075, 0.2, -0.07], [0.035, 0.08, 0.025], [0, 0, s * -0.5]);
-  });
-  // Rückenstrecker: zwei Säulen entlang der Wirbelsäule
-  [1, -1].forEach((s) => {
-    muscle(spine, "lowerBack", [s * 0.03, 0.17, -0.075], [0.024, 0.11, 0.02]);
-  });
-
+  // Ausrichtung: Ruhe-Haltung (A-Pose) → Arme hängen / Beine stehen senkrecht
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  const Nq = {};
+  const NqInv = {};
+  for (const b of H.meta.bones) {
+    if (!b.dir) continue;
+    Nq[b.name] = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...b.dir), DOWN);
+    NqInv[b.name] = Nq[b.name].clone().invert();
+  }
+  const marker = (parentName, p) => {
+    const o = new THREE.Object3D();
+    o.position.set(...p);
+    boneBy[parentName].add(o);
+    return o;
+  };
+  const shoulderY = metaBy.arm_l.head[1];
+  const spine = boneBy.spineB;
+  const spineTop = marker("spineC", [0, shoulderY - metaBy.spineC.head[1], -0.02]);
+  const headTop = marker("spineC", [0, H.meta.height - metaBy.spineC.head[1], 0]);
   const arms = {};
   const legs = {};
   [1, -1].forEach((s) => {
-    const abd = G(spine, [s * 0.205, 0.49, 0]);
-    const flex = G(abd);
-    const tw = G(flex);
-    tw.add(ball(0.05));
-    tw.add(bodyLathe(0.29, smooth([[0, 0.045], [0.3, 0.036], [0.75, 0.031], [1, 0.032]])));
-    const elbow = G(tw, [0, -0.29, 0]);
-    elbow.add(ball(0.038));
-    elbow.add(bodyLathe(0.26, smooth([[0, 0.032], [0.25, 0.034], [0.7, 0.026], [1, 0.023]]), 0.85));
-    const hand = G(elbow, [0, -0.27, 0]);
-    const palm = ball(1, [0, -0.02, 0]);
-    palm.scale.set(0.033, 0.045, 0.02);
-    hand.add(palm);
-    const fingers = ball(1, [0, -0.06, 0.006]);
-    fingers.scale.set(0.03, 0.03, 0.018);
-    hand.add(fingers);
-    const thumb = ball(1, [-s * 0.028, -0.025, 0.012]);
-    thumb.scale.set(0.01, 0.028, 0.012);
-    thumb.rotation.z = -s * 0.5;
-    hand.add(thumb);
-
-    // Schulter: vorderer, seitlicher, hinterer Anteil
-    muscle(tw, "deltsSide", [s * 0.03, -0.045, 0], [0.042, 0.095, 0.05], [0, 0, s * -0.12], "cap");
-    muscle(tw, "deltsFront", [s * 0.008, -0.04, 0.032], [0.042, 0.09, 0.036], [0.15, 0, 0], "cap");
-    muscle(tw, "deltsRear", [s * 0.01, -0.04, -0.032], [0.04, 0.085, 0.034], [-0.15, 0, 0], "cap");
-    // Bizeps: zwei Köpfe + Oberarmmuskel (Brachialis)
-    muscle(tw, "biceps", [s * 0.01, -0.16, 0.022], [0.03, 0.1, 0.03]);
-    muscle(tw, "biceps", [-s * 0.012, -0.165, 0.02], [0.028, 0.095, 0.028]);
-    muscle(tw, "biceps", [s * 0.028, -0.225, 0.008], [0.02, 0.05, 0.022]);
-    // Trizeps: langer, seitlicher, innerer Kopf (Hufeisen)
-    muscle(tw, "triceps", [-s * 0.012, -0.14, -0.022], [0.032, 0.115, 0.032]);
-    muscle(tw, "triceps", [s * 0.022, -0.12, -0.016], [0.03, 0.095, 0.03]);
-    muscle(tw, "triceps", [0, -0.215, -0.02], [0.026, 0.045, 0.022], null, "ball");
-    // Unterarm: Beuger, Strecker, Oberarmspeichenmuskel
-    muscle(elbow, "forearms", [s * 0.018, -0.045, 0.012], [0.028, 0.075, 0.028]);
-    muscle(elbow, "forearms", [-s * 0.008, -0.085, 0.012], [0.028, 0.095, 0.026]);
-    muscle(elbow, "forearms", [s * 0.006, -0.08, -0.012], [0.029, 0.1, 0.026]);
-    arms[s] = { abd, flex, tw, elbow, hand };
-
-    const hip = G(root, [s * 0.088, -0.035, 0]);
-    hip.add(bodyLathe(0.45, smooth([[0, 0.07], [0.3, 0.06], [0.8, 0.046], [1, 0.044]])));
-    const knee = G(hip, [0, -0.45, 0]);
-    knee.add(ball(0.048));
-    const kneecap = ball(1, [0, 0.005, 0.04]);
-    kneecap.scale.set(0.026, 0.03, 0.015);
-    knee.add(kneecap);
-    knee.add(bodyLathe(0.42, smooth([[0, 0.044], [0.2, 0.042], [0.55, 0.035], [0.85, 0.027], [1, 0.03]])));
-    const ankle = G(knee, [0, -0.42, 0]);
-    ankle.add(ball(0.032));
-    const foot = ball(1, [0, -0.045, 0.065]);
-    foot.scale.set(0.042, 0.03, 0.12);
-    ankle.add(foot);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.22), bodyMat);
-    sole.position.set(0, -0.068, 0.06);
-    ankle.add(sole);
-
-    // Quadrizeps: gerader Schenkelmuskel, äußerer + innerer (Tropfen) Anteil
-    muscle(hip, "quads", [0, -0.2, 0.04], [0.04, 0.19, 0.036]);
-    muscle(hip, "quads", [s * 0.038, -0.215, 0.014], [0.042, 0.19, 0.046], [0, 0, s * 0.05]);
-    muscle(hip, "quads", [-s * 0.03, -0.33, 0.026], [0.04, 0.095, 0.04], null, "tear");
-    muscle(hip, "adductors", [-s * 0.04, -0.14, 0.0], [0.038, 0.13, 0.045], [0, 0, -s * 0.1]);
-    // Beinbeuger: zwei Muskelbäuche
-    muscle(hip, "hamstrings", [s * 0.022, -0.235, -0.032], [0.034, 0.18, 0.036]);
-    muscle(hip, "hamstrings", [-s * 0.02, -0.235, -0.03], [0.032, 0.18, 0.034]);
-    // Wade: zwei Köpfe (Zwillingswadenmuskel) + Schollenmuskel
-    muscle(knee, "calves", [s * 0.018, -0.12, -0.026], [0.03, 0.095, 0.034]);
-    muscle(knee, "calves", [-s * 0.016, -0.11, -0.028], [0.032, 0.1, 0.035]);
-    muscle(knee, "calves", [0, -0.22, -0.016], [0.036, 0.085, 0.026]);
-    // Po + mittlerer Gesäßmuskel (Abduktoren)
-    muscle(root, "glutes", [s * 0.066, -0.065, -0.07], [0.07, 0.082, 0.05], null, "ball");
-    muscle(root, "abductors", [s * 0.12, 0.0, -0.035], [0.045, 0.055, 0.045], null, "ball");
-    muscle(root, "abductors", [s * 0.14, -0.05, 0.015], [0.022, 0.05, 0.025]);
-    legs[s] = { hip, knee, ankle };
+    const S = s > 0 ? "l" : "r";
+    const hm = metaBy[`hand_${S}`];
+    const hand = marker(`hand_${S}`, hm.grip);
+    // Griff-Ausrichtung: Hantelgriff liegt quer in der Hand (entlang der Fingerknöchel)
+    hand.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(...hm.knuckleDir));
+    arms[s] = {
+      clav: boneBy[`clav_${S}`], arm: boneBy[`arm_${S}`], fore: boneBy[`fore_${S}`], handBone: boneBy[`hand_${S}`],
+      fingA: boneBy[`fingA_${S}`], fingB: boneBy[`fingB_${S}`], curlAxis: new THREE.Vector3(...metaBy[`fingA_${S}`].curlAxis), hand, S,
+    };
+    legs[s] = { hip: boneBy[`thigh_${S}`], knee: boneBy[`shin_${S}`], ankle: boneBy[`foot_${S}`], S };
   });
+
+  // Muskel-Hervorhebung je Übung (weiche Übergänge über Nachbarpunkte)
+  (function computeHighlight() {
+    const names = H.meta.muscles;
+    const prim = new Float32Array(nV);
+    const sec = new Float32Array(nV);
+    const pSet = new Set(exercise.primary || []);
+    const sSet = new Set(exercise.secondary || []);
+    for (let i = 0; i < nV; i++) {
+      const m = names[H.muscle[i]];
+      if (pSet.has(m)) prim[i] = 1;
+      else if (sSet.has(m)) sec[i] = 1;
+    }
+    const smoothArr = (a) => {
+      for (let it = 0; it < 3; it++) {
+        const out = new Float32Array(nV);
+        for (let i = 0; i < nV; i++) {
+          let sum = a[i] * 2;
+          let cnt = 2;
+          for (let k = H.adjStart[i]; k < H.adjStart[i + 1]; k++) {
+            sum += a[H.adj[k]];
+            cnt++;
+          }
+          out[i] = sum / cnt;
+        }
+        a.set(out);
+      }
+    };
+    smoothArr(prim);
+    smoothArr(sec);
+    for (let i = 0; i < nV; i++) {
+      const p = Math.min(1, prim[i] * 1.6);
+      hlArr[i * 2] = p;
+      hlArr[i * 2 + 1] = Math.min(1, sec[i] * 1.6) * (1 - p);
+    }
+    geo.attributes.hl.needsUpdate = true;
+  })();
 
   // ---------- Geräte ----------
   const steel = M(COLORS.steel, { metalness: 0.6, roughness: 0.35 });
@@ -345,7 +318,6 @@ export async function createExerciseViewer(container, exercise) {
         g.add(p);
       });
       g.position.y = -0.01;
-      if (hands === "dbN") g.rotation.y = Math.PI / 2;
       arms[s].hand.add(g);
     });
   }
@@ -379,41 +351,73 @@ export async function createExerciseViewer(container, exercise) {
   // ---------- Pose anwenden ----------
   const v1 = new THREE.Vector3();
   const v2 = new THREE.Vector3();
+  const AX = new THREE.Vector3(1, 0, 0);
+  const AY = new THREE.Vector3(0, 1, 0);
+  const AZ = new THREE.Vector3(0, 0, 1);
+  const qa = new THREE.Quaternion();
+  const qb = new THREE.Quaternion();
+  const qc = new THREE.Quaternion();
   const rootPos = anim.root || [0, 1, 0];
+  const gripping = !!(anim.props?.hands || anim.anchor === "hands");
+  const ankleH = H.meta.ankleHeight;
+  function setQ(bone, ...parts) {
+    bone.quaternion.identity();
+    for (const p of parts) bone.quaternion.multiply(p);
+  }
+  const rot = (q, axis, deg) => q.setFromAxisAngle(axis, rad(deg));
   function applyPose(p) {
-    root.rotation.x = rad(p.tilt);
-    spine.rotation.x = rad(p.lean);
+    rot(root.quaternion, AX, p.tilt);
+    rot(boneBy.spineA.quaternion, AX, p.lean * 0.4);
+    rot(boneBy.spineB.quaternion, AX, p.lean * 0.35);
+    rot(boneBy.spineC.quaternion, AX, p.lean * 0.25);
     [1, -1].forEach((s) => {
       const a = arms[s];
-      a.abd.rotation.z = s * rad(poseValue(p, "shAbd", s));
-      a.flex.rotation.x = -rad(poseValue(p, "shFlex", s));
-      a.tw.rotation.y = s * rad(poseValue(p, "shTwist", s));
-      a.elbow.rotation.x = -rad(poseValue(p, "elbow", s));
+      const S = a.S;
+      const abd = poseValue(p, "shAbd", s);
+      const flex = poseValue(p, "shFlex", s);
+      // Schultergürtel hebt sich bei weiten Armbewegungen mit (wie beim Menschen)
+      const clavA = 0.2 * Math.max(0, abd - 30);
+      const clavF = 0.1 * Math.max(0, flex - 70);
+      setQ(a.clav, new THREE.Quaternion().setFromAxisAngle(AZ, s * rad(clavA)), new THREE.Quaternion().setFromAxisAngle(AX, -rad(clavF)));
+      setQ(
+        a.arm,
+        new THREE.Quaternion().setFromAxisAngle(AZ, s * rad(abd - clavA)),
+        new THREE.Quaternion().setFromAxisAngle(AX, -rad(flex - clavF)),
+        new THREE.Quaternion().setFromAxisAngle(AY, s * rad(poseValue(p, "shTwist", s))),
+        Nq[`arm_${S}`]
+      );
+      setQ(a.fore, NqInv[`arm_${S}`], rot(qa, AX, -poseValue(p, "elbow", s)), Nq[`fore_${S}`]);
+      setQ(a.handBone, NqInv[`fore_${S}`], Nq[`hand_${S}`]);
+      // Finger: greifen, wenn die Hand etwas hält, sonst locker gebeugt
+      const grips = gripping && !(anim.oneArm && s === -1);
+      a.fingA.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? 62 : 14));
+      a.fingB.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? 78 : 18));
       const l = legs[s];
-      l.hip.rotation.z = s * rad(poseValue(p, "hipAbd", s));
-      l.hip.rotation.x = -rad(poseValue(p, "hip", s));
-      l.knee.rotation.x = rad(poseValue(p, "knee", s));
-      const flat = -(root.rotation.x + l.hip.rotation.x + l.knee.rotation.x);
-      l.ankle.rotation.x = (anim.flatFeet === false ? rad(-6) : flat) + rad(poseValue(p, "heel", s));
+      const hip = poseValue(p, "hip", s);
+      const knee = poseValue(p, "knee", s);
+      setQ(l.hip, rot(qa, AX, -hip), rot(qb, AZ, s * poseValue(p, "hipAbd", s)), Nq[`thigh_${S}`]);
+      setQ(l.knee, NqInv[`thigh_${S}`], rot(qc, AX, knee), Nq[`shin_${S}`]);
+      const ankle = (anim.flatFeet === false ? -6 : -(p.tilt - hip + knee)) + poseValue(p, "heel", s);
+      setQ(l.ankle, NqInv[`shin_${S}`], rot(qa, AX, ankle));
     });
     root.position.set(rootPos[0], rootPos[1] + (p.dy || 0), rootPos[2]);
-    root.updateMatrixWorld(true);
+    body.updateMatrixWorld(true);
 
     if (anim.anchor === "feet") {
       legs[1].ankle.getWorldPosition(v1);
       legs[-1].ankle.getWorldPosition(v2);
       const heel = Math.max(poseValue(p, "heel", 1), poseValue(p, "heel", -1));
-      const targetY = 0.088 + 0.16 * Math.sin(rad(heel));
+      const targetY = ankleH + 0.16 * Math.sin(rad(heel));
       root.position.y += targetY - Math.min(v1.y, v2.y);
       root.position.z += (anim.anchorZ ?? 0.02) - (v1.z + v2.z) / 2;
-      root.updateMatrixWorld(true);
+      body.updateMatrixWorld(true);
     } else if (anim.anchor === "hands") {
       arms[1].hand.getWorldPosition(v1);
       arms[-1].hand.getWorldPosition(v2);
       const [ty, tz] = anim.anchorPos || [1.0, 0.3];
       root.position.y += ty - (v1.y + v2.y) / 2;
       root.position.z += tz - (v1.z + v2.z) / 2;
-      root.updateMatrixWorld(true);
+      body.updateMatrixWorld(true);
     }
 
     if (bar) {
@@ -515,35 +519,20 @@ export async function createExerciseViewer(container, exercise) {
   const box = new THREE.Box3();
   [0, 0.5, 1].forEach((t) => {
     applyPose(lerpPose(A, B, t));
-    box.expandByObject(root);
+    body.updateMatrixWorld(true);
+    [headTop, ...boneList, arms[1].hand, arms[-1].hand].forEach((o) => box.expandByPoint(o.getWorldPosition(v1)));
   });
   padObjs.forEach((o) => box.expandByObject(o));
+  box.expandByScalar(0.12);
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const span = Math.max(size.y, Math.max(size.x, size.z) * 0.85, 1.2);
   const target = new THREE.Vector3(0, Math.max(0.5, center.y), center.z);
   const dist = span * 1.75 + 0.6;
 
-  // ---------- Muskeln einfärben ----------
-  const primary = new Set(exercise.primary || []);
-  const secondary = new Set(exercise.secondary || []);
+  // Pulsieren der Zielmuskeln
   function paint(pulse) {
-    for (const k in muscleMats) {
-      const m = muscleMats[k];
-      if (primary.has(k)) {
-        m.color.setHex(COLORS.primary);
-        m.emissive.setHex(COLORS.primary);
-        m.emissiveIntensity = 0.22 + 0.18 * pulse;
-      } else if (secondary.has(k)) {
-        m.color.setHex(COLORS.secondary);
-        m.emissive.setHex(COLORS.secondary);
-        m.emissiveIntensity = 0.12;
-      } else {
-        m.color.setHex(COLORS.muscle);
-        m.emissive.setHex(0);
-        m.emissiveIntensity = 0;
-      }
-    }
+    pulseU.value = pulse;
   }
 
   // ---------- Interaktion ----------
@@ -633,7 +622,7 @@ export async function createExerciseViewer(container, exercise) {
       scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
       });
-      Object.values(muscleMats).forEach((m) => m.dispose());
+      skinMat.dispose();
       renderer.dispose();
       renderer.forceContextLoss?.();
       el.remove();
