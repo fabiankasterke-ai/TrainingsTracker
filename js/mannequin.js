@@ -79,6 +79,17 @@ export function loadHuman() {
         skinIndex: new Uint8Array(buf, o.skinIndex, n * 4),
         skinWeight: new Float32Array(buf, o.skinWeight, n * 4),
         muscle: new Uint8Array(buf, o.muscle, n),
+        fiber: o.fiber !== undefined ? new Int8Array(buf, o.fiber, n * 4) : new Int8Array(n * 4),
+        normal: o.normal !== undefined ? new Int8Array(buf, o.normal, n * 3) : null,
+        uv: o.uv !== undefined ? new Float32Array(buf, o.uv, n * 2) : null,
+        fiberImage: meta.fiberTexture
+          ? await new Promise((res) => {
+              const img = new Image();
+              img.onload = () => res(img);
+              img.onerror = () => res(null);
+              img.src = "models/" + meta.fiberTexture;
+            })
+          : null,
         adj,
         adjStart,
       };
@@ -181,7 +192,11 @@ export async function createExerciseViewer(container, exercise) {
   geo.setIndex(new THREE.BufferAttribute(H.index, 1));
   geo.setAttribute("skinIndex", new THREE.BufferAttribute(H.skinIndex, 4));
   geo.setAttribute("skinWeight", new THREE.BufferAttribute(H.skinWeight, 4));
-  geo.computeVertexNormals();
+  if (H.normal) geo.setAttribute("normal", new THREE.BufferAttribute(H.normal, 3, true));
+  else geo.computeVertexNormals();
+  if (H.uv) geo.setAttribute("uv", new THREE.BufferAttribute(H.uv, 2));
+  // Faserrichtung (xyz) + Vertiefung/Schatten (w) je Hautpunkt
+  geo.setAttribute("fib", new THREE.BufferAttribute(H.fiber, 4, false));
   const hlArr = new Float32Array(nV * 2);
   geo.setAttribute("hl", new THREE.BufferAttribute(hlArr, 2));
 
@@ -200,24 +215,50 @@ export async function createExerciseViewer(container, exercise) {
   }
   const pulseU = { value: 0 };
   const skinMat = new THREE.MeshStandardMaterial({ color: COLORS.skin, roughness: 0.58, metalness: 0.02, skinning: true });
+  // Muskelfasern als feines Relief (Textur aus tools/build_human.py)
+  let fiberTex = null;
+  if (H.fiberImage && H.uv) {
+    fiberTex = new THREE.Texture(H.fiberImage);
+    fiberTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    fiberTex.needsUpdate = true;
+    skinMat.bumpMap = fiberTex;
+    skinMat.bumpScale = 0.003;
+  }
   skinMat.onBeforeCompile = (sh) => {
     sh.uniforms.uPulse = pulseU;
     sh.uniforms.uPrim = { value: new THREE.Color(COLORS.primary) };
     sh.uniforms.uSec = { value: new THREE.Color(COLORS.secondary) };
-    sh.vertexShader = "attribute vec2 hl;\nvarying vec2 vHl;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vHl = hl;");
+    // Muskelfasern: Streifen quer zur Faserrichtung → Normale leicht moduliert
+    sh.vertexShader =
+      "attribute vec2 hl;\nattribute vec4 fib;\nvarying vec2 vHl;\nvarying vec3 vFib;\nvarying float vFibW;\nvarying float vAo;\nvarying float vStri;\nvarying float vAlong;\n" +
+      sh.vertexShader
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n  vHl = hl;")
+        .replace(
+          "#include <skinnormal_vertex>",
+          `#include <skinnormal_vertex>
+  vec3 fRest = fib.xyz / 127.0;
+  vFibW = length(fRest);
+  vAo = max(fib.w, 0.0) / 127.0;
+  vec3 fObj = fRest;
+  #ifdef USE_SKINNING
+    fObj = (skinMatrix * vec4(fRest, 0.0)).xyz;
+  #endif
+  vFib = normalMatrix * fObj;
+`
+        );
     sh.fragmentShader =
-      "uniform float uPulse;\nuniform vec3 uPrim;\nuniform vec3 uSec;\nvarying vec2 vHl;\n" +
+      "uniform float uPulse;\nuniform vec3 uPrim;\nuniform vec3 uSec;\nvarying vec2 vHl;\nvarying vec3 vFib;\nvarying float vFibW;\nvarying float vAo;\nvarying float vStri;\nvarying float vAlong;\n" +
       sh.fragmentShader
         .replace(
           "#include <color_fragment>",
-          "#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSec, clamp(vHl.y, 0.0, 1.0) * 0.85);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uPrim, clamp(vHl.x, 0.0, 1.0) * 0.95);"
+          "#include <color_fragment>\n  diffuseColor.rgb *= 1.0 - vAo * 0.42;\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSec, clamp(vHl.y, 0.0, 1.0) * 0.85);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uPrim, clamp(vHl.x, 0.0, 1.0) * 0.95);"
         )
         .replace(
           "#include <emissivemap_fragment>",
           "#include <emissivemap_fragment>\n  totalEmissiveRadiance += uPrim * clamp(vHl.x, 0.0, 1.0) * (0.16 + 0.16 * uPulse) + uSec * clamp(vHl.y, 0.0, 1.0) * 0.06;"
         );
   };
-  skinMat.customProgramCacheKey = () => "human-highlight";
+  skinMat.customProgramCacheKey = () => "human-highlight-fibers";
   const body = new THREE.SkinnedMesh(geo, skinMat);
   body.frustumCulled = false;
   const root = boneBy.root;
@@ -565,20 +606,46 @@ export async function createExerciseViewer(container, exercise) {
   let yawTarget = yaw;
   let pitch = anim.pitch ?? 0.18;
   let drag = null;
+  let zoom = 1;
+  const pointers = new Map();
+  let pinchStart = null;
   const el = renderer.domElement;
   el.style.touchAction = "none";
   const onDown = (e) => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [p1, p2] = [...pointers.values()];
+      pinchStart = { d: Math.hypot(p1.x - p2.x, p1.y - p2.y), zoom };
+      drag = null;
+      return;
+    }
     drag = { x: e.clientX, y: e.clientY };
     el.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchStart && pointers.size === 2) {
+      const [p1, p2] = [...pointers.values()];
+      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+      zoom = Math.max(0.35, Math.min(1.4, pinchStart.zoom * (pinchStart.d / Math.max(20, d))));
+      return;
+    }
     if (!drag) return;
     yaw -= (e.clientX - drag.x) * 0.01;
     pitch = Math.max(-0.1, Math.min(1.2, pitch + (e.clientY - drag.y) * 0.006));
     yawTarget = yaw;
     drag = { x: e.clientX, y: e.clientY };
   };
-  const onUp = () => (drag = null);
+  const onUp = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchStart = null;
+    drag = null;
+  };
+  const onWheel = (e) => {
+    e.preventDefault();
+    zoom = Math.max(0.35, Math.min(1.4, zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
+  };
+  el.addEventListener("wheel", onWheel, { passive: false });
   el.addEventListener("pointerdown", onDown);
   el.addEventListener("pointermove", onMove);
   el.addEventListener("pointerup", onUp);
@@ -620,7 +687,7 @@ export async function createExerciseViewer(container, exercise) {
     paint(0.5 + 0.5 * Math.sin(now / 260));
     if (!drag) yaw += (yawTarget - yaw) * 0.08;
     const aspectFix = camera.aspect < 0.75 ? 0.75 / camera.aspect : 1;
-    const d = dist * aspectFix;
+    const d = dist * aspectFix * zoom;
     camera.position.set(
       target.x + d * Math.sin(yaw) * Math.cos(pitch),
       target.y + d * Math.sin(pitch),
@@ -647,6 +714,9 @@ export async function createExerciseViewer(container, exercise) {
       // 0 = Startpose, 0.5 = Endpose (unabhängig vom Tempo-Profil)
       clock = (phase >= 0.5 ? segs[0] + segs[1] / 2 : 0) * dur;
     },
+    setZoom(z) {
+      zoom = Math.max(0.35, Math.min(1.4, z));
+    },
     toggleSpeed() {
       speed = speed === 1 ? 0.5 : 1;
       return speed;
@@ -658,6 +728,7 @@ export async function createExerciseViewer(container, exercise) {
         if (o.geometry) o.geometry.dispose();
       });
       skinMat.dispose();
+      fiberTex?.dispose();
       renderer.dispose();
       renderer.forceContextLoss?.();
       el.remove();

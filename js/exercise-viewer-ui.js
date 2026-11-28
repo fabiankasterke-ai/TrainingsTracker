@@ -37,7 +37,7 @@ export async function openExerciseDemo(libEx, opts = {}) {
           <button type="button" data-view="side">Seite</button>
           <button type="button" data-view="back">Hinten</button>
         </div>
-        <div class="demo-hint">Wischen zum Drehen</div>
+        <div class="demo-hint">Wischen = drehen · zwei Finger = zoomen</div>
         <div class="demo-ctrl">
           <button type="button" data-speed>1×</button>
           <button type="button" data-play aria-label="Pause">❚❚</button>
