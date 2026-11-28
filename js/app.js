@@ -7,6 +7,8 @@ import { renderExerciseHistoryView } from "./history.js";
 import { renderImportView } from "./import.js";
 import { keepAwake } from "./wakelock.js";
 import { closeSheet } from "./ui.js";
+import { renderLibraryView } from "./library.js";
+import { closeExerciseDemo } from "./exercise-viewer-ui.js";
 import "./timer.js"; // stellt einen laufenden Pausen-Timer nach App-Neustart wieder her
 
 const appRoot = document.getElementById("app");
@@ -24,6 +26,7 @@ const registry = {
   log: (root, params) => renderLogView(root, params, helpers),
   exerciseHistory: (root, params) => renderExerciseHistoryView(root, params, helpers),
   planImport: (root, params) => renderImportView(root, params, helpers),
+  library: (root, params) => renderLibraryView(root, params, helpers),
 };
 
 const helpers = {
@@ -32,9 +35,15 @@ const helpers = {
     viewStack.push(view);
     render();
   },
-  back() {
+  // back(result): optional Werte an die vorherige View zurückgeben
+  // (z. B. die in der Übungsbibliothek gewählte Übung)
+  back(result) {
     if (viewStack.length > 1) {
       viewStack.pop();
+      if (result && typeof result === "object" && !(result instanceof Event)) {
+        const prev = viewStack[viewStack.length - 1];
+        prev.params = { ...(prev.params || {}), ...result };
+      }
       render();
     }
   },
@@ -57,6 +66,7 @@ function render() {
     return;
   }
   closeSheet();
+  closeExerciseDemo();
   // Display-Wachhalter nur im Trainings-Log (der setzt ihn selbst wieder)
   if (view.name !== "log") keepAwake(false);
   fn(appRoot, view.params || {});

@@ -1,6 +1,8 @@
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, formatRest, openSheet } from "./ui.js";
 import { startRestTimer } from "./timer.js";
 import { keepAwake, getKeepAwakePref, setKeepAwakePref, wakeLockSupported } from "./wakelock.js";
+import { findLibraryExercise } from "./exercise-library.js";
+import { openExerciseDemo, relinkExercise } from "./exercise-viewer-ui.js";
 
 const DEFAULT_REST_SECONDS = 60;
 
@@ -139,6 +141,7 @@ export async function renderLogView(root, ctx, helpers) {
                   <div class="exercise-target">Ziel: ${ex.target_sets} × ${escapeHtml(ex.target_reps)} · Pause ${formatRest(restSeconds)}</div>
                 </div>
                 <div class="exercise-actions">
+                  ${findLibraryExercise(ex.name) ? `<button type="button" class="btn-ghost btn-sm demo-btn" data-demo="${ex.id}" aria-label="Ausführung von ${escapeHtml(ex.name)} ansehen">▶</button>` : ""}
                   <button class="btn-ghost btn-sm" data-history="${ex.id}" data-history-name="${escapeHtml(ex.name)}">📈 Verlauf</button>
                   <button type="button" class="more-btn" data-more="${ex.id}" aria-label="Weitere Optionen für ${escapeHtml(ex.name)}">⋯</button>
                 </div>
@@ -196,6 +199,14 @@ export async function renderLogView(root, ctx, helpers) {
       btn.addEventListener("click", () => {
         captureInputs();
         openExerciseMenu(exercises.find((e) => e.id === btn.dataset.more));
+      })
+    );
+
+    // ▶ Ausführung als 3D-Animation
+    root.querySelectorAll("[data-demo]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        captureInputs();
+        showDemo(exercises.find((e) => e.id === btn.dataset.demo));
       })
     );
 
@@ -268,6 +279,7 @@ export async function renderLogView(root, ctx, helpers) {
         <div class="sheet-title">${escapeHtml(ex.name)}</div>
       </div>
       <button type="button" class="sheet-item" data-act="note"><span class="si-icon">✎</span>${hasNote ? "Notiz bearbeiten" : "Notiz hinzufügen"}</button>
+      <button type="button" class="sheet-item" data-act="demo"><span class="si-icon">▶</span>${findLibraryExercise(ex.name) ? "Ausführung ansehen" : "Ausführung zuordnen"}</button>
       <button type="button" class="sheet-item" data-act="history"><span class="si-icon">📈</span>Verlauf ansehen</button>
       ${hasNote ? `<button type="button" class="sheet-item danger" data-act="delete-note"><span class="si-icon">🗑</span>Notiz löschen</button>` : ""}
       <button type="button" class="btn btn-secondary" data-act="cancel" style="margin-top:4px;">Abbrechen</button>
@@ -276,6 +288,10 @@ export async function renderLogView(root, ctx, helpers) {
         sheet.querySelector('[data-act="note"]').addEventListener("click", () => {
           close();
           openNoteEditor(ex);
+        });
+        sheet.querySelector('[data-act="demo"]').addEventListener("click", () => {
+          close();
+          showDemo(ex);
         });
         sheet.querySelector('[data-act="history"]').addEventListener("click", () => {
           close();
@@ -289,6 +305,17 @@ export async function renderLogView(root, ctx, helpers) {
         sheet.querySelector('[data-act="cancel"]').addEventListener("click", close);
       }
     );
+  }
+
+  function showDemo(ex) {
+    const lib = findLibraryExercise(ex.name);
+    const relink = () =>
+      relinkExercise(ex.name, () => {
+        captureInputs();
+        draw();
+      });
+    if (lib) openExerciseDemo(lib, { onRelink: relink });
+    else relink();
   }
 
   function openNoteEditor(ex) {
