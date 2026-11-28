@@ -36,60 +36,60 @@ const PULL_A = { shAbd: 165, shTwist: 90, elbow: 15 };
 const PULL_B = { shAbd: 72, shTwist: 90, elbow: 118 };
 
 const T = {
-  lateralRaise: (hands = "db") => stand({ shAbd: 12, elbow: 14, shFlex: 6 }, { shAbd: 86, elbow: 16, shFlex: 8 }, { yaw: 0.3, props: { hands } }),
+  lateralRaise: (hands = "db") => stand({ shAbd: 12, elbow: 14, shFlex: 6 }, { shAbd: 86, elbow: 16, shFlex: 8 }, { yaw: 0.3, palm: "in", props: { hands } }),
   lateralRaiseMachine: () => seated({ shAbd: 12, elbow: 85, shFlex: 8 }, { shAbd: 84, elbow: 85, shFlex: 8 }, { yaw: 0.35, props: { base: ["seat"] } }),
   lateralRaiseCable: () => stand({ shAbd_l: 10, elbow_l: 12 }, { shAbd_l: 85, elbow_l: 14 }, { oneArm: true, yaw: 0.3, props: { hands: "handle" } }),
-  frontRaise: () => stand({ shFlex: 6, elbow: 8 }, { shFlex: 88, elbow: 10 }, { yaw: 1.2, props: { hands: "db" } }),
+  frontRaise: () => stand({ shFlex: 6, elbow: 8 }, { shFlex: 88, elbow: 10 }, { yaw: 1.2, palm: "back", props: { hands: "db" } }),
   reverseFlyDb: () => stand({ lean: 62, hip: 20, knee: 22, shFlex: 62, shAbd: 8, elbow: 18 }, { lean: 62, hip: 20, knee: 22, shFlex: 62, shAbd: 75, elbow: 18 }, { yaw: 0.5, props: { hands: "db" } }),
   reverseFlyMachine: (oneArm = false) =>
     oneArm
       ? seated({ shAbd_l: 85, shFlex_l: 82, elbow_l: 10 }, { shAbd_l: 85, shFlex_l: -5, elbow_l: 10 }, { oneArm: true, yaw: 2.6, pitch: 0.45, props: { hands: "handle", base: ["seat"] } })
       : seated({ shAbd: 85, shFlex: 82, elbow: 10 }, { shAbd: 85, shFlex: -5, elbow: 10 }, { yaw: 2.6, pitch: 0.45, props: { hands: "handle", base: ["seat"] } }),
-  shoulderPress: (hands = "db", base = ["back", "seat"]) => seated(OHP_A, OHP_B, { yaw: 0.5, props: { hands, base } }),
-  uprightRow: () => stand({ shAbd: 14, shTwist: -90, elbow: 8 }, { shAbd: 84, shTwist: -90, elbow: 112 }, { yaw: 0.4, props: { hands: "bar" } }),
+  shoulderPress: (hands = "db", base = ["back", "seat"]) => seated(OHP_A, OHP_B, { yaw: 0.5, palm: "fwd", props: { hands, base } }),
+  uprightRow: () => stand({ shAbd: 14, shTwist: -90, elbow: 8 }, { shAbd: 84, shTwist: -90, elbow: 112 }, { yaw: 0.4, palm: "back", props: { hands: "bar" } }),
 
-  benchPress: (hands = "bar") => supine(PRESS_A, PRESS_B, { props: { hands } }),
-  closeGripBench: () => supine({ shAbd: 30, shFlex: 25, elbow: 105 }, { shAbd: 12, shFlex: 85, elbow: 6 }, { props: { hands: "bar" } }),
-  inclinePress: (hands = "bar") => incline(PRESS_A, PRESS_B, { props: { hands } }),
+  benchPress: (hands = "bar") => supine(PRESS_A, PRESS_B, { palm: "down", props: { hands } }),
+  closeGripBench: () => supine({ shAbd: 30, shFlex: 25, elbow: 105 }, { shAbd: 12, shFlex: 85, elbow: 6 }, { palm: "down", props: { hands: "bar" } }),
+  inclinePress: (hands = "bar") => incline(PRESS_A, PRESS_B, { palm: "down", props: { hands } }),
   chestPress: (inclined = false) =>
     inclined
-      ? incline(PRESS_A, PRESS_B, { both: { tilt: -22, hip: 68 }, props: { hands: "handle" } })
-      : seated(PRESS_A, PRESS_B, { yaw: 1.1, props: { hands: "handle", base: ["back", "seat"] } }),
-  pecDeck: () => seated(FLY_OPEN, FLY_CLOSED, { yaw: 0.5, pitch: 0.4, props: { hands: "handle", base: ["back", "seat"] } }),
-  dbFly: () => supine(FLY_OPEN, FLY_CLOSED, { props: { hands: "dbN" } }),
-  cableCross: () => stand({ ...FLY_OPEN, lean: 18, shFlex: -5 }, { ...FLY_CLOSED, lean: 18, shFlex: 85, shAbd: 70 }, { yaw: 0.5, props: { hands: "handle" } }),
-  pushup: () => ({ anchor: "hands", anchorPos: [0.04, 0.0], A: { tilt: 76, shFlex: 86, shAbd: 14, elbow: 2, hip: 0, knee: 0 }, B: { tilt: 84, shFlex: 30, shAbd: 30, elbow: 62, hip: 0, knee: 0 }, yaw: 1.4, flatFeet: false }),
-  dips: () => ({ anchor: "hands", anchorPos: [1.25, 0.0], A: { lean: 12, shFlex: -8, elbow: 4, knee: 70, hip: 10 }, B: { lean: 22, shFlex: -52, elbow: 95, knee: 70, hip: 10 }, yaw: 1.35, flatFeet: false, props: { base: ["bars"] } }),
+      ? incline(PRESS_A, PRESS_B, { both: { tilt: -22, hip: 68 }, palm: "down", props: { hands: "handle" } })
+      : seated(PRESS_A, PRESS_B, { yaw: 1.1, palm: "down", props: { hands: "handle", base: ["back", "seat"] } }),
+  pecDeck: () => seated(FLY_OPEN, FLY_CLOSED, { yaw: 0.5, pitch: 0.4, palm: "fwd", props: { hands: "handle", base: ["back", "seat"] } }),
+  dbFly: () => supine(FLY_OPEN, FLY_CLOSED, { palm: "fwd", props: { hands: "dbN" } }),
+  cableCross: () => stand({ ...FLY_OPEN, lean: 18, shFlex: -5 }, { ...FLY_CLOSED, lean: 18, shFlex: 85, shAbd: 70 }, { yaw: 0.5, palm: "fwd", props: { hands: "handle" } }),
+  pushup: () => ({ anchor: "hands", anchorPos: [0.04, 0.0], A: { tilt: 76, shFlex: 86, shAbd: 14, elbow: 2, hip: 0, knee: 0 }, B: { tilt: 84, shFlex: 30, shAbd: 30, elbow: 62, hip: 0, knee: 0 }, yaw: 1.4, flatFeet: false, palm: "fwd", eccFirst: true }),
+  dips: () => ({ anchor: "hands", anchorPos: [1.25, 0.0], A: { lean: 12, shFlex: -8, elbow: 4, knee: 70, hip: 10 }, B: { lean: 22, shFlex: -52, elbow: 95, knee: 70, hip: 10 }, yaw: 1.35, flatFeet: false, palm: "in", eccFirst: true, props: { base: ["bars"] } }),
 
-  latPulldown: (hands = "cablebar") => seated({ ...PULL_A }, { ...PULL_B, lean: -12 }, { yaw: 0.35, props: { hands, base: ["seat"] } }),
+  latPulldown: (hands = "cablebar") => seated({ ...PULL_A }, { ...PULL_B, lean: -12 }, { yaw: 0.35, palm: "fwd", props: { hands, base: ["seat"] } }),
   closePulldown: () => seated({ shFlex: 172, elbow: 8 }, { shFlex: 25, elbow: 115, lean: -14 }, { yaw: 1.3, props: { hands: "handle", base: ["seat"] } }),
-  pullup: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", A: { ...PULL_A, knee: 35, hip: 5 }, B: { ...PULL_B, knee: 35, hip: 10, lean: -8 }, yaw: 0.35, flatFeet: false, props: { base: ["bars"] } }),
+  pullup: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", A: { ...PULL_A, knee: 35, hip: 5 }, B: { ...PULL_B, knee: 35, hip: 10, lean: -8 }, yaw: 0.35, flatFeet: false, palm: "fwd", props: { base: ["bars"] } }),
   seatedRow: (hands = "handle") => ({ root: [0, 0.45, 0], both: { hip: 82, knee: 28 }, A: { lean: 16, shFlex: 84, elbow: 4 }, B: { lean: -6, shFlex: -18, elbow: 102 }, yaw: 1.45, flatFeet: false, props: { hands, base: ["seatLow"] } }),
-  wideRow: () => seated({ shAbd: 70, shFlex: 82, elbow: 6 }, { shAbd: 70, shFlex: -10, elbow: 92 }, { yaw: 2.4, pitch: 0.45, props: { hands: "handle", base: ["seat", "front"] } }),
-  bentRow: (hands = "bar") => stand({ lean: 52, hip: 14, knee: 22, shFlex: 52, elbow: 4 }, { lean: 52, hip: 14, knee: 22, shFlex: -12, elbow: 98 }, { yaw: 1.45, props: { hands } }),
+  wideRow: () => seated({ shAbd: 70, shFlex: 82, elbow: 6 }, { shAbd: 70, shFlex: -10, elbow: 92 }, { yaw: 2.4, pitch: 0.45, palm: "down", props: { hands: "handle", base: ["seat", "front"] } }),
+  bentRow: (hands = "bar", palm = "back") => stand({ lean: 52, hip: 14, knee: 22, shFlex: 52, elbow: 4 }, { lean: 52, hip: 14, knee: 22, shFlex: -12, elbow: 98 }, { yaw: 1.45, palm, props: { hands } }),
   oneArmRow: () => stand({ lean: 68, hip: 28, knee: 30, shFlex_l: 68, elbow_l: 4, shFlex_r: 62, elbow_r: 12 }, { lean: 68, hip: 28, knee: 30, shFlex_l: -10, elbow_l: 100, shFlex_r: 62, elbow_r: 12 }, { oneArm: true, yaw: 1.2, props: { hands: "db" } }),
   standingRow: () => stand({ lean: 14, knee: 20, hip: 12, shFlex: 84, elbow: 4 }, { lean: 4, knee: 20, hip: 12, shFlex: -16, elbow: 100 }, { yaw: 1.45, props: { hands: "handle" } }),
   pullover: () => supine({ shFlex: 172, shAbd: 10, elbow: 14 }, { shFlex: 78, shAbd: 10, elbow: 14 }, { props: { hands: "dbN" } }),
   hyperext: () => ({ root: [0, 1.12, 0], both: { tilt: 48, hip: 0, knee: 4, shFlex: 25, shAbd: 25, elbow: 130 }, A: { lean: 82 }, B: { lean: -2 }, yaw: 1.45, flatFeet: false, props: { base: ["thighFront"] } }),
-  deadlift: () => stand({ lean: 56, hip: 58, knee: 72, shFlex: 56, elbow: 2, hipAbd: 6 }, { lean: 0, hip: 2, knee: 3, shFlex: 0, elbow: 2, hipAbd: 6 }, { yaw: 1.3, dur: 3.2, props: { hands: "bar" } }),
-  rdl: () => stand({ lean: 0, hip: 2, knee: 12, shFlex: 0, elbow: 2 }, { lean: 72, hip: 8, knee: 16, shFlex: 72, elbow: 2 }, { yaw: 1.45, dur: 3.2, props: { hands: "bar" } }),
+  deadlift: () => ({ palm: "back", ...stand({ lean: 56, hip: 58, knee: 72, shFlex: 56, elbow: 2, hipAbd: 6 }, { lean: 0, hip: 2, knee: 3, shFlex: 0, elbow: 2, hipAbd: 6 }, { yaw: 1.3, dur: 3.2, props: { hands: "bar" } }) }),
+  rdl: () => stand({ lean: 0, hip: 2, knee: 12, shFlex: 0, elbow: 2 }, { lean: 72, hip: 8, knee: 16, shFlex: 72, elbow: 2 }, { yaw: 1.45, dur: 3.2, palm: "back", eccFirst: true, props: { hands: "bar" } }),
 
-  curl: (hands = "db") => stand({ elbow: 8, shFlex: 0, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { elbow: 140, shFlex: 12, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { yaw: 0.9, props: { hands } }),
-  concentrationCurl: () => ({ root: [0, 0.56, 0], both: { hip: 88, knee: 88, hipAbd: 22, lean: 38, shFlex_l: 40, shAbd_l: 6, shFlex_r: 30, elbow_r: 40 }, A: { elbow_l: 6 }, B: { elbow_l: 135 }, oneArm: true, yaw: 0.8, props: { hands: "db", base: ["seatLow"] } }),
-  preacherCurl: () => seated({ shFlex: 48, shAbd: 10, elbow: 15 }, { shFlex: 48, shAbd: 10, elbow: 128 }, { yaw: 1.2, props: { hands: "handle", base: ["seat"] } }),
-  cableCurl: () => stand({ elbow: 8, shFlex: 6, shAbd: 12 }, { elbow: 138, shFlex: 14, shAbd: 12 }, { yaw: 0.9, props: { hands: "cablebar" } }),
+  curl: (hands = "db") => stand({ elbow: 8, shFlex: 0, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { elbow: 140, shFlex: 12, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { yaw: 0.9, palm: hands === "dbN" ? "in" : "fwd", props: { hands } }),
+  concentrationCurl: () => ({ root: [0, 0.56, 0], both: { hip: 88, knee: 88, hipAbd: 22, lean: 38, shFlex_l: 40, shAbd_l: 6, shFlex_r: 30, elbow_r: 40 }, A: { elbow_l: 6 }, B: { elbow_l: 135 }, oneArm: true, yaw: 0.8, palmL: "out", props: { hands: "db", base: ["seatLow"] } }),
+  preacherCurl: () => seated({ shFlex: 48, shAbd: 10, elbow: 15 }, { shFlex: 48, shAbd: 10, elbow: 128 }, { yaw: 1.2, palm: "up", props: { hands: "handle", base: ["seat"] } }),
+  cableCurl: () => stand({ elbow: 8, shFlex: 6, shAbd: 12 }, { elbow: 138, shFlex: 14, shAbd: 12 }, { yaw: 0.9, palm: "fwd", props: { hands: "cablebar" } }),
 
-  overheadExt: (hands = "sz") => stand({ shFlex: 168, shAbd: 8, elbow: 138 }, { shFlex: 172, shAbd: 8, elbow: 10 }, { yaw: 1.1, props: { hands } }),
-  pushdown: (hands = "rope") => stand({ lean: 10, shFlex: 8, shAbd: 8, elbow: 98 }, { lean: 10, shFlex: 4, shAbd: 10, elbow: 4 }, { yaw: 1.2, props: { hands } }),
-  skullcrusher: () => supine({ shFlex: 105, shAbd: 8, elbow: 120 }, { shFlex: 95, shAbd: 8, elbow: 6 }, { props: { hands: "sz" } }),
+  overheadExt: (hands = "sz") => stand({ shFlex: 168, shAbd: 8, elbow: 138 }, { shFlex: 172, shAbd: 8, elbow: 10 }, { yaw: 1.1, palm: "fwd", props: { hands } }),
+  pushdown: (hands = "rope") => stand({ lean: 10, shFlex: 8, shAbd: 8, elbow: 98 }, { lean: 10, shFlex: 4, shAbd: 10, elbow: 4 }, { yaw: 1.2, palm: hands === "rope" ? "in" : "down", props: { hands } }),
+  skullcrusher: () => supine({ shFlex: 105, shAbd: 8, elbow: 120 }, { shFlex: 95, shAbd: 8, elbow: 6 }, { palm: "down", props: { hands: "sz" } }),
   kickback: () => stand({ lean: 62, hip: 24, knee: 26, shFlex_l: -12, elbow_l: 95, shFlex_r: 58, elbow_r: 15 }, { lean: 62, hip: 24, knee: 26, shFlex_l: -18, elbow_l: 4, shFlex_r: 58, elbow_r: 15 }, { oneArm: true, yaw: 1.45, props: { hands: "db" } }),
 
   squat: (opts = {}) => stand({ lean: 6, hip: 6, knee: 8, hipAbd: opts.wide ? 16 : 9 }, { lean: opts.lean ?? 34, hip: 98, knee: 112, hipAbd: opts.wide ? 22 : 13 }, {
-    yaw: 1.0, dur: 3.2,
+    yaw: 1.0, dur: 3.2, eccFirst: true, palm: opts.palm || "fwd",
     both: opts.arms || { shAbd: 62, shTwist: 90, elbow: 135, shFlex: 55 },
     props: { hands: "hands" in opts ? opts.hands : "bar", base: opts.base },
   }),
-  hackSquat: () => ({ ...stand({ hip: 6, knee: 8 }, { hip: 96, knee: 108 }), both: { tilt: -18, shAbd: 40, elbow: 120, shFlex: 30, shTwist: 90 }, yaw: 1.45, dur: 3.2 }),
+  hackSquat: () => ({ ...stand({ hip: 6, knee: 8 }, { hip: 96, knee: 108 }), eccFirst: true, both: { tilt: -18, shAbd: 40, elbow: 120, shFlex: 30, shTwist: 90 }, yaw: 1.45, dur: 3.2 }),
   legPress: () => ({ root: [0, 0.5, 0], both: { tilt: -55, shAbd: 20, elbow: 20 }, A: { hip: 102, knee: 108 }, B: { hip: 74, knee: 8 }, yaw: 1.45, flatFeet: false, dur: 3.0, props: { base: ["back"] } }),
   legExtension: () => seated({ lean: -8, knee: 92, shFlex: 22, elbow: 30, shAbd: 14 }, { lean: -8, knee: 4, shFlex: 22, elbow: 30, shAbd: 14 }, { yaw: 1.35, flatFeet: false, props: { base: ["seat", "back"] } }),
   legCurlLying: () => ({ root: [0, 0.66, 0], both: { tilt: 90, hip: 0, shFlex: 150, shAbd: 18, elbow: 30 }, A: { knee: 4 }, B: { knee: 118 }, yaw: 1.45, flatFeet: false, props: { base: ["front", "thighFront"] } }),
@@ -97,7 +97,7 @@ const T = {
   lunge: () => stand(
     { hip_l: 22, knee_l: 8, hip_r: -16, knee_r: 6, heel_r: 30 },
     { hip_l: 82, knee_l: 92, hip_r: -12, knee_r: 96, heel_r: 30, lean: 6 },
-    { yaw: 1.45, dur: 3.0, props: { hands: "db" } }
+    { yaw: 1.45, dur: 3.0, eccFirst: true, props: { hands: "db" } }
   ),
   hipThrust: () => ({ anchor: "feet", anchorZ: 0.55, A: { tilt: -60, hip: 60, knee: 100, shAbd: 55, elbow: 20 }, B: { tilt: -92, hip: 0, knee: 92, shAbd: 55, elbow: 20 }, yaw: 1.45, pitch: 0.25, flatFeet: true, props: { base: ["shoulderBench"] } }),
   abduction: () => seated({ hipAbd: 4 }, { hipAbd: 38 }, { both: { shAbd: 20, elbow: 30 }, yaw: 0.25, pitch: 0.45, props: { base: ["seat", "back"] } }),
@@ -108,8 +108,8 @@ const T = {
   crunch: () => ({ root: [0, 0.12, 0], both: { tilt: -90, hip: 62, knee: 105, shFlex: 160, shAbd: 45, elbow: 140 }, A: { lean: 0 }, B: { lean: 38 }, yaw: 1.45, pitch: 0.3, flatFeet: true }),
   declineCrunch: () => ({ root: [0, 0.78, 0], both: { tilt: -112, hip: 70, knee: 100, shFlex: 160, shAbd: 45, elbow: 140 }, A: { lean: 0 }, B: { lean: 52 }, yaw: 1.45, pitch: 0.3, flatFeet: false, props: { base: ["back"] } }),
   legRaise: () => ({ root: [0, 0.12, 0], both: { tilt: -90, shAbd: 14, elbow: 6, knee: 6 }, A: { hip: 2 }, B: { hip: 86 }, yaw: 1.45, pitch: 0.3, flatFeet: false }),
-  hangingLegRaise: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", both: { shFlex: 172, shAbd: 18, elbow: 6 }, A: { hip: 2, knee: 6 }, B: { hip: 92, knee: 10 }, yaw: 1.3, flatFeet: false, props: { base: ["bars"] } }),
-  plank: () => ({ root: [0, 0.24, 0], both: { tilt: 84, shFlex: 92, shAbd: 10, elbow: 92, hip: 0, knee: 0 }, A: { dy: 0, lean: 0 }, B: { dy: 0.015, lean: -3 }, yaw: 1.45, dur: 3.5, flatFeet: false }),
+  hangingLegRaise: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", both: { shFlex: 172, shAbd: 18, elbow: 6 }, A: { hip: 2, knee: 6 }, B: { hip: 92, knee: 10 }, yaw: 1.3, flatFeet: false, palm: "fwd", props: { base: ["bars"] } }),
+  plank: () => ({ root: [0, 0.24, 0], both: { tilt: 84, shFlex: 92, shAbd: 10, elbow: 92, hip: 0, knee: 0 }, A: { dy: 0, lean: 0 }, B: { dy: 0.015, lean: -3 }, yaw: 1.45, dur: 3.5, flatFeet: false, palm: "fwd" }),
 };
 
 // ---------------------------------------------------------------------------
@@ -182,7 +182,7 @@ export const EXERCISE_LIBRARY = [
     T.bentRow("bar"), D(3, "8-10", 90), ["langhantelrudern", "vorgebeugtes rudern", "barbell row"]),
   ex("lh-rudern-untergriff", "Langhantelrudern im Untergriff", "Rücken", "Langhantel", ["lats", "upperBack"], ["biceps", "deltsRear"],
     ["Oberkörper ca. 45° vorgeneigt, Rücken gerade", "Stange Richtung Bauchnabel ziehen, Ellbogen eng", "Schulterblätter oben zusammenziehen, langsam ablassen"],
-    T.bentRow("bar"), D(4, "12", 90), ["rudern im untergriff", "langhantel rudern im untergriff", "untergriff rudern"]),
+    T.bentRow("bar", "fwd"), D(4, "12", 90), ["rudern im untergriff", "langhantel rudern im untergriff", "untergriff rudern"]),
   ex("kh-rudern-einarmig", "Kurzhantelrudern einarmig", "Rücken", "Kurzhantel", ["lats", "upperBack"], ["biceps", "deltsRear"],
     ["Freie Hand und Knie auf der Bank abstützen", "Hantel Richtung Hüfte ziehen", "Rücken bleibt flach, nicht verdrehen"],
     T.oneArmRow(), D(3, "10-12", 60), ["einarmiges rudern", "kurzhantelrudern"]),
@@ -292,10 +292,10 @@ export const EXERCISE_LIBRARY = [
     T.squat({ lean: 22 }), D(3, "15", 90), ["squats multipresse", "kniebeugen multipresse", "multipresse squats"]),
   ex("goblet-squat", "Goblet Squat", "Beine", "Kurzhantel", ["quads", "glutes"], ["abs"],
     ["Hantel senkrecht vor der Brust halten", "Tief beugen, Ellbogen zwischen die Knie", "Oberkörper aufrecht lassen"],
-    T.squat({ lean: 18, hands: "dbN", arms: { shFlex: 25, shAbd: 18, elbow: 145 } }), D(3, "10-12", 60), ["goblet squats"]),
+    T.squat({ lean: 18, hands: "dbN", palm: "in", arms: { shFlex: 25, shAbd: 18, elbow: 145 } }), D(3, "10-12", 60), ["goblet squats"]),
   ex("belt-squat", "Belt Squat (Maschine)", "Beine", "Maschine", ["quads", "glutes"], ["adductors"],
     ["Breiter Stand, Fußspitzen leicht nach außen", "Oberkörper aufrecht, Griffe nur zur Stabilität", "Tief in die Hocke, über die ganze Sohle hochdrücken"],
-    T.squat({ wide: true, lean: 14, hands: null, arms: { shFlex: 35, elbow: 60, shAbd: 10 } }), D(3, "10", 90), ["belt squat maschine breiter stand", "belt squat", "belt squat maschine"]),
+    T.squat({ wide: true, lean: 14, hands: null, palm: "in", arms: { shFlex: 35, elbow: 60, shAbd: 10 } }), D(3, "10", 90), ["belt squat maschine breiter stand", "belt squat", "belt squat maschine"]),
   ex("hackenschmidt", "Hackenschmidt (Hacksquat)", "Beine", "Maschine", ["quads"], ["glutes"],
     ["Rücken fest ans Polster, Schultern unter die Pads", "Tief beugen, Knie folgen den Fußspitzen", "Nicht ganz durchstrecken oben"],
     T.hackSquat(), D(3, "10-15", 90), ["hackenschmidt/hacksquat", "hacksquat", "hack squat", "hackenschmidt"]),
