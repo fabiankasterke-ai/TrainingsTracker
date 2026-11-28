@@ -1,0 +1,8 @@
+Körpermodell (human.json / human.bin)
+
+Erzeugt mit tools/build_human.py aus dem MakeHuman-Grundkörper (base.obj),
+den Makro-Targets (muskulöser, schlanker junger Mann), dem Standard-Skelett
+(default.mhskel) und den Standard-Gewichten (default_weights.mhw).
+
+Quelle: https://github.com/makehumancommunity/makehuman
+Lizenz der Quell-Assets: Creative Commons CC0 1.0 Universal (gemeinfrei).
