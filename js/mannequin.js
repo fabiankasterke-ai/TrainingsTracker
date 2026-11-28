@@ -256,6 +256,7 @@ export async function createExerciseViewer(container, exercise) {
     arms[s] = {
       clav: boneBy[`clav_${S}`], arm: boneBy[`arm_${S}`], fore: boneBy[`fore_${S}`], handBone: boneBy[`hand_${S}`],
       fingA: boneBy[`fingA_${S}`], fingB: boneBy[`fingB_${S}`], curlAxis: new THREE.Vector3(...metaBy[`fingA_${S}`].curlAxis), hand, S,
+      fore2: boneBy[`fore2_${S}`], foreAxis: new THREE.Vector3(...metaBy[`fore_${S}`].dir), palmRest: new THREE.Vector3(...hm.palm), twist: 0,
     };
     legs[s] = { hip: boneBy[`thigh_${S}`], knee: boneBy[`shin_${S}`], ankle: boneBy[`foot_${S}`], S };
   });
@@ -387,6 +388,8 @@ export async function createExerciseViewer(container, exercise) {
         Nq[`arm_${S}`]
       );
       setQ(a.fore, NqInv[`arm_${S}`], rot(qa, AX, -poseValue(p, "elbow", s)), Nq[`fore_${S}`]);
+      // Unterarm-Drehung (Ober-/Untergriff), einmalig aus der Startpose bestimmt
+      a.fore2.quaternion.setFromAxisAngle(a.foreAxis, a.twist || 0);
       setQ(a.handBone, NqInv[`fore_${S}`], Nq[`hand_${S}`]);
       // Finger: greifen, wenn die Hand etwas hält, sonst locker gebeugt
       const grips = gripping && !(anim.oneArm && s === -1);
@@ -432,6 +435,28 @@ export async function createExerciseViewer(container, exercise) {
   const A = Object.assign({}, anim.both || {}, anim.A);
   const B = Object.assign({}, anim.both || {}, anim.B);
   applyPose(lerpPose(A, B, 0));
+  // Handflächen in die gewünschte Richtung drehen (Griffart), bezogen aufs Becken
+  {
+    const PALM = { fwd: [0, 0, 1], back: [0, 0, -1], up: [0, 1, 0], down: [0, -1, 0], in: [-1, 0, 0], out: [1, 0, 0] };
+    const qw = new THREE.Quaternion();
+    const rootQ = root.getWorldQuaternion(new THREE.Quaternion());
+    [1, -1].forEach((s) => {
+      const a = arms[s];
+      const key = (s > 0 ? anim.palmL : anim.palmR) || anim.palm || "in";
+      const base = PALM[key] || PALM.in;
+      const d = new THREE.Vector3(key === "in" || key === "out" ? base[0] * s : base[0], base[1], base[2]).applyQuaternion(rootQ);
+      const axis = a.foreAxis.clone().applyQuaternion(a.fore.getWorldQuaternion(qw)).normalize();
+      const pl = a.palmRest.clone().applyQuaternion(a.handBone.getWorldQuaternion(qw));
+      pl.sub(axis.clone().multiplyScalar(pl.dot(axis)));
+      d.sub(axis.clone().multiplyScalar(d.dot(axis)));
+      if (pl.length() > 0.2 && d.length() > 0.2) {
+        pl.normalize();
+        d.normalize();
+        a.twist = Math.atan2(axis.dot(new THREE.Vector3().crossVectors(pl, d)), pl.dot(d));
+      }
+    });
+    applyPose(lerpPose(A, B, 0));
+  }
   const padObjs = [];
   function pad(fromObj, toObj, normalRef, normalLocal, offset, width, thick, extra = 0.08) {
     const pA = new THREE.Vector3();
@@ -575,13 +600,22 @@ export async function createExerciseViewer(container, exercise) {
   let clock = 0;
   let last = performance.now();
   let raf = 0;
-  const dur = anim.dur || 2.8;
+  // Realistisches Tempo: Kraftphase zügig, kurz halten, langsam ablassen
+  const dur = (anim.dur || 2.8) * 1.25;
+  const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
+  const segs = anim.eccFirst ? [0.46, 0.08, 0.36, 0.1] : [0.36, 0.1, 0.46, 0.08];
+  function tempo(ph) {
+    const [a, h1, b] = segs;
+    if (ph < a) return ease(ph / a);
+    if (ph < a + h1) return 1;
+    if (ph < a + h1 + b) return 1 - ease((ph - a - h1) / b);
+    return 0;
+  }
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (playing) clock += dt * speed;
-    const ph = (clock % dur) / dur;
-    const t = 0.5 - 0.5 * Math.cos(ph * 2 * Math.PI);
+    const t = tempo((clock % dur) / dur);
     applyPose(lerpPose(A, B, t));
     paint(0.5 + 0.5 * Math.sin(now / 260));
     if (!drag) yaw += (yawTarget - yaw) * 0.08;
@@ -610,7 +644,8 @@ export async function createExerciseViewer(container, exercise) {
     // Für Tests/Standbilder: feste Bewegungsphase (0 = Start, 0.5 = Endposition)
     seek(phase) {
       playing = false;
-      clock = phase * dur;
+      // 0 = Startpose, 0.5 = Endpose (unabhängig vom Tempo-Profil)
+      clock = (phase >= 0.5 ? segs[0] + segs[1] / 2 : 0) * dur;
     },
     toggleSpeed() {
       speed = speed === 1 ? 0.5 : 1;

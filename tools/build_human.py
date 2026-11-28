@@ -29,7 +29,8 @@ V = np.array(verts, dtype=np.float64)
 
 # ---------------------------------------------------------------- Körperform (Makro-Targets)
 def load_target(name, w):
-    for line in open(os.path.join(DATA, "targets/macrodetails", name)):
+    path = name if "/" in name else "macrodetails/" + name
+    for line in open(os.path.join(DATA, "targets", path)):
         if line.startswith("#") or not line.strip():
             continue
         p = line.split()
@@ -43,6 +44,26 @@ for name, w in [
     load_target(name, w)
 for race in ("caucasian", "african", "asian"):
     load_target(f"{race}-male-young.target", 1 / 3)
+
+# Zusätzliche Muskelmasse (regionale MakeHuman-Targets): Brust, Lat, V-Form,
+# Schultern, Arme, Beine, Nacken → deutlich muskulöser, aber noch natürlich
+REGIONAL = [
+    ("torso/torso-muscle-pectoral-incr.target", 0.85),
+    ("torso/torso-muscle-dorsi-incr.target", 0.8),
+    ("torso/torso-vshape-incr.target", 0.55),
+    ("neck/neck-scale-horiz-incr.target", 0.35),
+    ("neck/neck-scale-depth-incr.target", 0.25),
+]
+for side in ("l", "r"):
+    REGIONAL += [
+        (f"armslegs/{side}-upperarm-muscle-incr.target", 0.85),
+        (f"armslegs/{side}-upperarm-shoulder-muscle-incr.target", 0.8),
+        (f"armslegs/{side}-lowerarm-muscle-incr.target", 0.6),
+        (f"armslegs/{side}-upperleg-muscle-incr.target", 0.75),
+        (f"armslegs/{side}-lowerleg-muscle-incr.target", 0.7),
+    ]
+for name, w in REGIONAL:
+    load_target(name, w)
 
 V *= 0.1  # MakeHuman-Einheit = Dezimeter → Meter
 
@@ -63,7 +84,8 @@ for s, S in (("L", "l"), ("R", "r")):
     APP[f"clav_{S}"] = (f"clavicle.{s}", "spineC")
     APP[f"arm_{S}"] = (f"upperarm01.{s}", f"clav_{S}")
     APP[f"fore_{S}"] = (f"lowerarm01.{s}", f"arm_{S}")
-    APP[f"hand_{S}"] = (f"wrist.{s}", f"fore_{S}")
+    APP[f"fore2_{S}"] = (f"lowerarm02.{s}", f"fore_{S}")
+    APP[f"hand_{S}"] = (f"wrist.{s}", f"fore2_{S}")
     APP[f"fingA_{S}"] = (f"finger3-1.{s}", f"hand_{S}")
     APP[f"fingB_{S}"] = (f"finger3-2.{s}", f"fingA_{S}")
     APP[f"thigh_{S}"] = (f"upperleg01.{s}", "root")
@@ -83,8 +105,10 @@ def map_bone(b):
         return f"clav_{side}"
     if side and b.startswith("upperarm"):
         return f"arm_{side}"
-    if side and b.startswith("lowerarm"):
+    if side and b.startswith("lowerarm01"):
         return f"fore_{side}"
+    if side and b.startswith("lowerarm02"):
+        return f"fore2_{side}"
     if side and re.match(r"finger[2-5]-1", b):
         return f"fingA_{side}"
     if side and re.match(r"finger[2-5]-[23]", b):
@@ -294,7 +318,7 @@ for s, S in (("L", "l"), ("R", "r")):
     axis = np.cross(d1, palm); axis /= np.linalg.norm(axis)
     knA = np.mean([J(f"finger{k}-1.{s}") for k in (2, 3, 4, 5)], axis=0)
     kdir = J(f"finger5-1.{s}") - J(f"finger2-1.{s}"); kdir /= np.linalg.norm(kdir)
-    grip[S] = {"axis": axis, "point": knA + palm * 0.028 - J(f"wrist.{s}") + d1 * 0.01, "knuckleDir": kdir}
+    grip[S] = {"axis": axis, "point": knA + palm * 0.028 - J(f"wrist.{s}") + d1 * 0.01, "knuckleDir": kdir, "palm": palm}
 for b in bones:
     for S in ("l", "r"):
         if b["name"] in (f"fingA_{S}", f"fingB_{S}"):
@@ -302,6 +326,7 @@ for b in bones:
         if b["name"] == f"hand_{S}":
             b["grip"] = [float(c) for c in grip[S]["point"]]
             b["knuckleDir"] = [round(float(c), 5) for c in grip[S]["knuckleDir"]]
+            b["palm"] = [round(float(c), 5) for c in grip[S]["palm"]]
 for b in bones:
     if b["name"] in dirs:
         d = dirs[b["name"]]
