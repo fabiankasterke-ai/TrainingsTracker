@@ -165,6 +165,25 @@ alter table public.logs
   add constraint logs_unique_entry unique (exercise_id, workout_date, set_index);
 
 -- ----------------------------------------------------------------------------
+-- Ernährungspläne (Plan als JSON: Tage → Mahlzeiten → Lebensmittel)
+-- ----------------------------------------------------------------------------
+create table if not exists public.nutrition_plans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null default 'Mein Ernährungsplan',
+  is_active boolean not null default true,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.nutrition_plans enable row level security;
+
+create policy "NutritionPlans: eigene Pläne verwalten"
+  on public.nutrition_plans for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- ----------------------------------------------------------------------------
 -- Fertig! Alle Tabellen sind über Row Level Security so abgesichert, dass
 -- jede:r Nutzer:in ausschließlich die eigenen Daten sehen und bearbeiten kann.
 -- ----------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { setActivePlan } from "./data.js";
+import { renderNutritionWidget } from "./nutrition.js";
 
 const MONTH_NAMES = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -143,6 +144,8 @@ export async function renderHomeView(root, params, helpers) {
         </div>`
       }
 
+      <div id="nutrition-widget"></div>
+
       <div class="stat-row">
         <div class="stat-tile">
           <div class="stat-icon">🏆</div>
@@ -221,6 +224,7 @@ export async function renderHomeView(root, params, helpers) {
     });
 
     document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
+    renderNutritionWidget(document.getElementById("nutrition-widget"), helpers);
     document.getElementById("ps-manage")?.addEventListener("click", () => helpers.push({ name: "plans" }));
 
     document.getElementById("next-training-cta")?.addEventListener("click", () => {

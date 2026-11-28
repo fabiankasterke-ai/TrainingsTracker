@@ -8,6 +8,7 @@ import { renderImportView } from "./import.js";
 import { keepAwake } from "./wakelock.js";
 import { closeSheet } from "./ui.js";
 import { renderLibraryView } from "./library.js";
+import { renderNutritionView, renderNutritionImportView, renderFoodsView } from "./nutrition.js";
 import { closeExerciseDemo } from "./exercise-viewer-ui.js";
 import "./timer.js"; // stellt einen laufenden Pausen-Timer nach App-Neustart wieder her
 
@@ -27,6 +28,9 @@ const registry = {
   exerciseHistory: (root, params) => renderExerciseHistoryView(root, params, helpers),
   planImport: (root, params) => renderImportView(root, params, helpers),
   library: (root, params) => renderLibraryView(root, params, helpers),
+  nutrition: (root, params) => renderNutritionView(root, params, helpers),
+  nutritionImport: (root, params) => renderNutritionImportView(root, params, helpers),
+  foods: (root, params) => renderFoodsView(root, params, helpers),
 };
 
 const helpers = {

@@ -1067,3 +1067,40 @@ body.demo-open { overflow: hidden; }
 .demo-cues { margin: 0 0 14px 0; padding-left: 18px; color: var(--ink); font-size: 14px; line-height: 1.55; }
 .demo-cues li { margin-bottom: 4px; }
 .demo-note { font-size: 11.5px; color: var(--ink-faint); margin: 10px 0 0 0; }
+
+/* ============================================================
+   ERNÄHRUNG
+   ============================================================ */
+.nutri-widget { cursor: pointer; }
+.nutri-w-name { font-family: var(--font-display); font-size: 20px; font-weight: 600; margin: 4px 0 6px; }
+.nutri-w-kcal { color: var(--ink-muted); font-size: 13px; margin-bottom: 8px; }
+.nutri-w-kcal span { color: var(--ink); font-size: 22px; font-weight: 700; margin-right: 2px; }
+.nutri-w-macros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.macro-chip { font-size: 12px; font-weight: 600; border-radius: var(--radius-pill); padding: 4px 10px; border: 1px solid var(--border-hairline); background: var(--surface-000); }
+.macro-chip.m-protein, .n-macro.m-protein .n-bar span { border-color: rgba(201, 162, 39, 0.6); }
+.n-summary .n-kcal { font-size: 14px; color: var(--ink-muted); margin: 2px 0 8px; }
+.n-summary .n-kcal span { font-size: 26px; font-weight: 700; color: var(--ink); margin-right: 2px; }
+.n-bar { height: 6px; border-radius: 6px; background: var(--surface-000); overflow: hidden; margin: 4px 0 8px; }
+.n-bar span { display: block; height: 100%; background: var(--gold-gradient); border-radius: 6px; }
+.n-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.n-macro-label { font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.n-macro-val { font-size: 15px; font-weight: 700; }
+.n-macro-val span { font-weight: 500; color: var(--ink-muted); font-size: 12.5px; }
+.n-hint { font-size: 12.5px; color: var(--ink-muted); margin: 8px 0 0; line-height: 1.45; }
+.n-meal { padding-bottom: 10px; }
+.n-meal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
+.n-meal-head .eyebrow { display: block; margin-bottom: 2px; }
+.n-meal-name { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+.n-meal-kcal { font-weight: 700; font-size: 15px; white-space: nowrap; color: var(--gold-500); }
+.n-item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-hairline); }
+.n-item-main { min-width: 0; }
+.n-item-name { font-size: 14.5px; font-weight: 600; }
+.n-item-meta { font-size: 12px; color: var(--ink-muted); margin-top: 1px; }
+.n-item-vals { text-align: right; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.n-item-macros { font-size: 11px; color: var(--ink-muted); font-weight: 500; margin-top: 1px; }
+.n-warn { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(217, 105, 95, 0.2); color: var(--state-error); font-size: 11px; }
+.n-meal-foot { font-size: 12px; color: var(--ink-muted); padding-top: 8px; border-top: 1px solid var(--border-hairline); }
+.food-item { cursor: pointer; }
+.food-kcal { text-align: right; font-weight: 700; font-size: 16px; line-height: 1.1; flex-shrink: 0; }
+.food-kcal span { display: block; font-size: 10.5px; color: var(--ink-muted); font-weight: 500; }
+.sheet select { width: 100%; }

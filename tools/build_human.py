@@ -15,16 +15,21 @@ import numpy as np
 DATA, OUT = sys.argv[1], sys.argv[2]
 
 # ---------------------------------------------------------------- Mesh laden
-verts, faces = [], []
+verts, faces, uvs = [], [], []
 group = None
 for line in open(os.path.join(DATA, "3dobjs/base.obj")):
     if line.startswith("v "):
         verts.append([float(x) for x in line.split()[1:4]])
+    elif line.startswith("vt "):
+        uvs.append([float(x) for x in line.split()[1:3]])
     elif line.startswith("g "):
         group = line.split()[1]
     elif line.startswith("f "):
-        idx = [int(p.split("/")[0]) - 1 for p in line.split()[1:]]
-        faces.append((group, idx))
+        parts = [p.split("/") for p in line.split()[1:]]
+        idx = [int(p[0]) - 1 for p in parts]
+        tidx = [int(p[1]) - 1 if len(p) > 1 and p[1] else -1 for p in parts]
+        faces.append((group, idx, tidx))
+UV = np.array(uvs, dtype=np.float64)
 V = np.array(verts, dtype=np.float64)
 
 # ---------------------------------------------------------------- Körperform (Makro-Targets)
@@ -129,11 +134,13 @@ bidx = {n: i for i, n in enumerate(names)}
 # ---------------------------------------------------------------- Körper-Geometrie auswählen
 keep_groups = {"body", "helper-l-eye", "helper-r-eye"}
 tris = []
-for g, idx in faces:
+tri_uv = []
+for g, idx, tidx in faces:
     if g not in keep_groups:
         continue
     for k in range(1, len(idx) - 1):
         tris.append((idx[0], idx[k], idx[k + 1]))
+        tri_uv.append((tidx[0], tidx[k], tidx[k + 1]))
 used = sorted({i for t in tris for i in t})
 remap = {o: n for n, o in enumerate(used)}
 P = V[used]
@@ -287,6 +294,207 @@ for i in range(len(used)):
             m = "calves"
     M[i] = mid[m]
 
+# ---------------------------------------------------------------- Muskelfasern & Definition
+nV = len(used)
+nbrs = [set() for _ in range(nV)]
+for a_, b_, c_ in T:
+    nbrs[a_].update((b_, c_)); nbrs[b_].update((a_, c_)); nbrs[c_].update((a_, b_))
+
+def unit(v):
+    l = np.linalg.norm(v)
+    return v / l if l > 1e-9 else v * 0
+
+seg = {}
+for s_ in ("L", "R"):
+    seg[("arm", s_)] = unit(J(f"lowerarm01.{s_}") - J(f"upperarm01.{s_}"))
+    seg[("fore", s_)] = unit(J(f"wrist.{s_}") - J(f"lowerarm01.{s_}"))
+    seg[("thigh", s_)] = unit(J(f"lowerleg01.{s_}") - J(f"upperleg01.{s_}"))
+    seg[("shin", s_)] = unit(J(f"foot.{s_}") - J(f"lowerleg01.{s_}"))
+
+FIB = np.zeros((nV, 3))
+for i in range(nV):
+    m = MUSCLES[M[i]]
+    if m == "none":
+        continue
+    p_ = P[i]
+    sd = 1 if p_[0] >= 0 else -1
+    S_ = "L" if sd > 0 else "R"
+    armH = J(f"upperarm01.{S_}")
+    tv = (p_[1] - pelvis_y) / (shoulder_y - pelvis_y)
+    if m in ("biceps", "triceps", "deltsFront", "deltsSide", "deltsRear"):
+        f = seg[("arm", S_)]
+        if m.startswith("delts") and dom_orig[i] and not dom_orig[i].startswith("upperarm"):
+            f = unit(p_ - (armH + np.array([0, 0.06, 0])))
+    elif m == "forearms":
+        f = seg[("fore", S_)]
+    elif m in ("quads", "hamstrings", "adductors", "abductors"):
+        f = seg[("thigh", S_)]
+    elif m == "calves":
+        f = seg[("shin", S_)]
+    elif m in ("chest", "lats"):
+        f = armH - p_
+    elif m in ("abs", "lowerBack"):
+        f = np.array([0.0, 1.0, 0.0])
+    elif m == "obliques":
+        f = np.array([sd * 0.6, 0.8, 0.0])
+    elif m == "traps":
+        f = np.array([sd * 1.0, 0.45 if tv > 0.95 else (-0.6 if tv < 0.82 else 0.0), 0.0])
+    elif m == "upperBack":
+        f = np.array([sd * 1.0, -0.7, 0.0])
+    elif m == "glutes":
+        f = np.array([sd * 0.7, -0.7, 0.0])
+    else:
+        f = np.array([0.0, 1.0, 0.0])
+    f = f - N[i] * np.dot(f, N[i])
+    FIB[i] = unit(f)
+# Fasern glätten (keine harten Richtungswechsel)
+for _ in range(2):
+    F2 = FIB.copy()
+    for i in range(nV):
+        if not FIB[i].any():
+            continue
+        acc_ = FIB[i] * 2
+        for j in nbrs[i]:
+            if FIB[j].any():
+                acc_ = acc_ + (FIB[j] if np.dot(FIB[j], FIB[i]) >= 0 else -FIB[j])
+        acc_ = acc_ - N[i] * np.dot(acc_, N[i])
+        F2[i] = unit(acc_)
+    FIB = F2
+
+# Furchen: Grenzen zwischen Muskeln + Sixpack (Linea alba, Zwischensehnen)
+groove = np.zeros(nV)
+for i in range(nV):
+    mi = M[i]
+    if mi != 0 and any(M[j] != mi and M[j] != 0 for j in nbrs[i]):
+        groove[i] = 1.0
+    if MUSCLES[mi] == "abs":
+        tv = (P[i][1] - pelvis_y) / (shoulder_y - pelvis_y)
+        if abs(P[i][0]) < 0.007:
+            groove[i] = max(groove[i], 1.0)
+        for lv in (0.36, 0.5, 0.63):
+            if abs(tv - lv) < 0.014 and abs(P[i][0]) < 0.075:
+                groove[i] = max(groove[i], 0.85)
+for _ in range(2):
+    g2 = groove.copy()
+    for i in range(nV):
+        g2[i] = (groove[i] * 2 + sum(groove[j] for j in nbrs[i])) / (2 + len(nbrs[i]))
+    groove = g2
+# leichte Vertiefung entlang der Furchen (echte Geometrie)
+P = P - N * (groove * 0.0028)[:, None]
+# Kavitäten (konkave Stellen dunkler)
+curv = np.zeros(nV)
+for i in range(nV):
+    if nbrs[i]:
+        d = np.mean([np.dot(P[j] - P[i], N[i]) for j in nbrs[i]])
+        e = np.mean([np.linalg.norm(P[j] - P[i]) for j in nbrs[i]]) + 1e-6
+        curv[i] = d / e
+AO = np.clip(curv * 2.2, 0, 1) * 0.6 + np.clip(groove * 1.1, 0, 1) * 0.55
+AO = np.clip(AO, 0, 1)
+FIBQ = np.zeros((nV, 4), dtype=np.int8)
+FIBQ[:, :3] = np.round(FIB * 127).astype(np.int8)
+FIBQ[:, 3] = np.round(AO * 127).astype(np.int8)
+
+# ---------------------------------------------------------------- Normalen nach Verschiebung neu
+N = np.zeros_like(P)
+for a_, b_, c_ in T:
+    n_ = np.cross(P[b_] - P[a_], P[c_] - P[a_])
+    N[a_] += n_; N[b_] += n_; N[c_] += n_
+N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+
+# ---------------------------------------------------------------- UV-Nähte auftrennen (Punkt + UV = eigener Vertex)
+pair_index = {}
+OUT_ORIG, OUT_UV, T2 = [], [], []
+for (a_, b_, c_), (ta, tb, tc) in zip(T, tri_uv):
+    tri = []
+    for vi, ti in ((a_, ta, ), (b_, tb), (c_, tc)):
+        key = (vi, ti)
+        if key not in pair_index:
+            pair_index[key] = len(OUT_ORIG)
+            OUT_ORIG.append(vi)
+            OUT_UV.append(UV[ti] if ti >= 0 else (0.0, 0.0))
+        tri.append(pair_index[key])
+    T2.append(tri)
+OUT_ORIG = np.array(OUT_ORIG)
+OUT_UV = np.array(OUT_UV, dtype=np.float32)
+T2 = np.array(T2, dtype=np.uint32)
+
+# ---------------------------------------------------------------- Fasertextur (Line Integral Convolution)
+os.makedirs(OUT, exist_ok=True)
+from scipy import ndimage
+from PIL import Image as PILImage
+TEX = 1024
+dirU = np.zeros((TEX, TEX)); dirV = np.zeros((TEX, TEX)); mask = np.zeros((TEX, TEX))
+for t_, (a_, b_, c_) in enumerate(T2):
+    oa, ob, oc = OUT_ORIG[a_], OUT_ORIG[b_], OUT_ORIG[c_]
+    f = FIB[oa] + FIB[ob] + FIB[oc]
+    if np.linalg.norm(f) < 0.5:
+        continue
+    uv = OUT_UV[[a_, b_, c_]].astype(np.float64)
+    E1, E2 = P[ob] - P[oa], P[oc] - P[oa]
+    G = np.array([[E1 @ E1, E1 @ E2], [E1 @ E2, E2 @ E2]])
+    try:
+        ab = np.linalg.solve(G, np.array([f @ E1, f @ E2]))
+    except np.linalg.LinAlgError:
+        continue
+    d = ab[0] * (uv[1] - uv[0]) + ab[1] * (uv[2] - uv[0])
+    nd = np.linalg.norm(d)
+    if nd < 1e-9:
+        continue
+    d /= nd
+    px = uv[:, 0] * TEX; py = (1 - uv[:, 1]) * TEX
+    x0, x1 = int(max(0, np.floor(px.min()))), int(min(TEX - 1, np.ceil(px.max())))
+    y0, y1 = int(max(0, np.floor(py.min()))), int(min(TEX - 1, np.ceil(py.max())))
+    if x1 < x0 or y1 < y0:
+        continue
+    xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+    den = (py[1] - py[2]) * (px[0] - px[2]) + (px[2] - px[1]) * (py[0] - py[2])
+    if abs(den) < 1e-12:
+        continue
+    l1 = ((py[1] - py[2]) * (xs - px[2]) + (px[2] - px[1]) * (ys - py[2])) / den
+    l2 = ((py[2] - py[0]) * (xs - px[2]) + (px[0] - px[2]) * (ys - py[2])) / den
+    l3 = 1 - l1 - l2
+    inside = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+    yy, xx = (ys[inside] - 0.5).astype(int), (xs[inside] - 0.5).astype(int)
+    dirU[yy, xx] = d[0]; dirV[yy, xx] = -d[1]  # Bildzeilen laufen nach unten
+    mask[yy, xx] = 1.0
+mask0 = mask.copy()
+# Richtungen über die Ränder hinaus ausdehnen (keine Nahtkanten)
+for _ in range(4):
+    grown = ndimage.grey_dilation(mask, size=3)
+    fill = (grown > 0) & (mask == 0)
+    for arr in (dirU, dirV):
+        s_ = ndimage.uniform_filter(arr * mask, 3) / np.maximum(ndimage.uniform_filter(mask, 3), 1e-6)
+        arr[fill] = s_[fill]
+    mask = np.maximum(mask, fill * 0.999)
+# Richtungsfeld glätten (keine Dreiecks-Knicke)
+dirU = ndimage.gaussian_filter(dirU, 2.5); dirV = ndimage.gaussian_filter(dirV, 2.5)
+ln = np.sqrt(dirU ** 2 + dirV ** 2) + 1e-9
+dirU /= ln; dirV /= ln
+rng = np.random.default_rng(7)
+def lic(noise, steps, h):
+    acc = np.zeros((TEX, TEX)); cnt = 0
+    yy, xx = np.mgrid[0:TEX, 0:TEX].astype(np.float64)
+    for k in range(-steps, steps + 1):
+        x = np.clip(xx + k * h * dirU, 0, TEX - 1)
+        y = np.clip(yy + k * h * dirV, 0, TEX - 1)
+        acc += ndimage.map_coordinates(noise, [y, x], order=1, mode="nearest")
+        cnt += 1
+    return acc / cnt
+fine = ndimage.gaussian_filter(rng.random((TEX, TEX)), 0.6)
+coarse = ndimage.gaussian_filter(rng.random((TEX, TEX)), 2.2)
+L1 = lic(fine, 14, 1.0)
+L2 = lic(coarse, 10, 2.0)
+def norm(x):
+    m_ = mask > 0.5
+    return (x - x[m_].mean()) / (x[m_].std() + 1e-9)
+H_ = 0.6 * norm(L1) + 0.4 * norm(L2)
+# An Inselrändern/Nähte weich auf neutral auslaufen lassen (keine Kanten)
+fade = np.clip((ndimage.distance_transform_edt(mask0 > 0.5) - 1.5) / 9.0, 0, 1)
+fade = fade * fade * (3 - 2 * fade)
+img = np.clip(0.5 + 0.2 * H_ * fade, 0, 1)
+img[mask == 0] = 0.5
+PILImage.fromarray((img * 255).astype(np.uint8), "L").save(os.path.join(OUT, "fibers.jpg"), quality=86)
+
 # ---------------------------------------------------------------- Bones exportieren
 bones = []
 for n_ in names:
@@ -342,8 +550,12 @@ for bb in bones:
 ANKLE = float(J("foot.L")[1]) * SCALE
 
 os.makedirs(OUT, exist_ok=True)
-pos = P.astype(np.float32)
-blobs = [pos.tobytes(), T.astype(np.uint16 if len(used) < 65536 else np.uint32).tobytes(), SI.tobytes(), SW.tobytes(), M.tobytes()]
+pos = P[OUT_ORIG].astype(np.float32)
+NRM = np.round(N[OUT_ORIG] * 127).astype(np.int8)
+SI, SW, M, FIBQ = SI[OUT_ORIG], SW[OUT_ORIG], M[OUT_ORIG], FIBQ[OUT_ORIG]
+T = T2
+used = OUT_ORIG
+blobs = [pos.tobytes(), T.astype(np.uint16 if len(used) < 65536 else np.uint32).tobytes(), SI.tobytes(), SW.tobytes(), M.tobytes(), FIBQ.tobytes(), NRM.tobytes(), OUT_UV.tobytes()]
 offsets, o = [], 0
 for bl in blobs:
     offsets.append(o)
@@ -357,7 +569,8 @@ with open(os.path.join(OUT, "human.bin"), "wb") as f:
 meta = {
     "license": "Körpermodell: MakeHuman Grundkörper, Skelett und Gewichte – CC0 1.0 (makehumancommunity.org)",
     "vertexCount": len(used), "triangleCount": len(T), "indexType": "uint16" if len(used) < 65536 else "uint32",
-    "offsets": {"position": offsets[0], "index": offsets[1], "skinIndex": offsets[2], "skinWeight": offsets[3], "muscle": offsets[4]},
+    "offsets": {"position": offsets[0], "index": offsets[1], "skinIndex": offsets[2], "skinWeight": offsets[3], "muscle": offsets[4], "fiber": offsets[5], "normal": offsets[6], "uv": offsets[7]},
+    "fiberTexture": "fibers.jpg",
     "muscles": MUSCLES, "bones": bones,
     "ankleHeight": round(ANKLE, 4),
     "height": round(float(P[:, 1].max()), 4),
