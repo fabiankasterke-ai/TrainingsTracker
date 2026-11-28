@@ -1,5 +1,7 @@
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, formatRest } from "./ui.js";
 import { setActivePlan } from "./data.js";
+import { EXERCISE_LIBRARY, findLibraryExercise, getLibraryExercise } from "./exercise-library.js";
+import { openExerciseDemo } from "./exercise-viewer-ui.js";
 
 const MAX_TRAINING_DAYS = 7;
 
@@ -338,7 +340,10 @@ export async function renderExercisesEditView(root, ctx, helpers) {
 
   if (error) return showErrorToast(helpers, error);
 
-  drawExercisesEdit(root, exercises || [], ctx, helpers, null);
+  // Aus der Übungsbibliothek gewählt? → Formular "Neue Übung" vorausgefüllt öffnen
+  const prefill = ctx.prefillLibraryId ? getLibraryExercise(ctx.prefillLibraryId) : null;
+  delete ctx.prefillLibraryId;
+  drawExercisesEdit(root, exercises || [], ctx, helpers, prefill ? "new" : null, prefill);
 }
 
 function groupBySection(exercises) {
@@ -356,7 +361,7 @@ function groupBySection(exercises) {
   return groups;
 }
 
-function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise) {
+function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise, prefill = null) {
   const { supabase } = helpers;
   const { dayId, dayName } = ctx;
   const groups = groupBySection(exercises);
@@ -371,6 +376,7 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise) {
         .map(
           (ex) => `
         <div class="list-item">
+          ${findLibraryExercise(ex.name) ? `<button type="button" class="lib-play" data-demo-ex="${ex.id}" aria-label="Ausführung ansehen">▶</button>` : ""}
           <div class="grow">
             <div class="card-title">${escapeHtml(ex.name)}</div>
             <div class="card-meta">${ex.target_sets} × ${escapeHtml(ex.target_reps)}${ex.rest_seconds ? " · Pause " + formatRest(ex.rest_seconds) : ""}${ex.notes ? " · " + escapeHtml(ex.notes) : ""}</div>
@@ -400,21 +406,23 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise) {
       </div>
       <div class="field">
         <label>Übungsname</label>
-        <input id="f-name" value="${escapeHtml(ex?.name || "")}" placeholder="z. B. Bankdrücken" />
+        <input id="f-name" list="library-names" value="${escapeHtml(ex?.name || prefill?.name || "")}" placeholder="z. B. Bankdrücken" autocomplete="off" />
+        <datalist id="library-names">${EXERCISE_LIBRARY.map((l) => `<option value="${escapeHtml(l.name)}"></option>`).join("")}</datalist>
+        <div class="field-hint" id="f-lib-hint"></div>
       </div>
       <div style="display:flex;gap:10px;">
         <div class="field" style="flex:1;">
           <label>Sätze</label>
-          <input id="f-sets" type="number" min="1" max="20" value="${ex?.target_sets ?? 3}" />
+          <input id="f-sets" type="number" min="1" max="20" value="${ex?.target_sets ?? prefill?.defaults.sets ?? 3}" />
         </div>
         <div class="field" style="flex:1;">
           <label>Wiederholungen</label>
-          <input id="f-reps" value="${escapeHtml(ex?.target_reps ?? "8-12")}" placeholder="z. B. 8-12" />
+          <input id="f-reps" value="${escapeHtml(ex?.target_reps ?? prefill?.defaults.reps ?? "8-12")}" placeholder="z. B. 8-12" />
         </div>
       </div>
       <div class="field">
         <label>Pause zwischen den Sätzen (Sekunden)</label>
-        <input id="f-rest" type="number" min="0" max="600" step="5" value="${ex?.rest_seconds ?? 60}" placeholder="z. B. 60" />
+        <input id="f-rest" type="number" min="0" max="600" step="5" value="${ex?.rest_seconds ?? prefill?.defaults.rest ?? 60}" placeholder="z. B. 60" />
       </div>
       <div class="field">
         <label>Notizen (optional)</label>
@@ -432,7 +440,9 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise) {
     topBar(dayName || "Trainingstag", "Übungen bearbeiten", { showBack: true, showLogout: true }) +
     `<div id="ex-list">${groupsHtml}</div>
      <div class="spacer"></div>
-     ${!formVisible ? `<button class="btn btn-primary" id="add-ex">+ Neue Übung</button>` : ""}
+     ${!formVisible ? `<button class="btn btn-primary" id="add-from-lib">📚 Übung aus Bibliothek wählen</button>
+     <div class="spacer"></div>
+     <button class="btn btn-secondary" id="add-ex">+ Eigene Übung (freier Name)</button>` : ""}
      ${formHtml}`;
 
   root.querySelectorAll("[data-edit-ex]").forEach((el) =>
@@ -450,6 +460,31 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise) {
   );
 
   document.getElementById("add-ex")?.addEventListener("click", () => drawExercisesEdit(root, exercises, ctx, helpers, "new"));
+  document.getElementById("add-from-lib")?.addEventListener("click", () => helpers.push({ name: "library", params: { pick: true } }));
+
+  root.querySelectorAll("[data-demo-ex]").forEach((el) =>
+    el.addEventListener("click", () => {
+      const e = exercises.find((x) => x.id === el.dataset.demoEx);
+      const lib = e && findLibraryExercise(e.name);
+      if (lib) openExerciseDemo(lib);
+    })
+  );
+
+  // Live-Hinweis im Formular, ob der eingegebene Name eine 3D-Ausführung hat
+  const nameInput = document.getElementById("f-name");
+  const hint = document.getElementById("f-lib-hint");
+  const updateHint = () => {
+    if (!nameInput || !hint) return;
+    const lib = nameInput.value.trim() ? findLibraryExercise(nameInput.value) : null;
+    hint.innerHTML = lib
+      ? `<button type="button" class="link-btn" id="f-lib-demo">▶ 3D-Ausführung: ${escapeHtml(lib.name)}</button>`
+      : nameInput.value.trim()
+      ? `<span class="muted">Keine 3D-Ausführung zu diesem Namen gefunden</span>`
+      : "";
+    document.getElementById("f-lib-demo")?.addEventListener("click", () => openExerciseDemo(lib));
+  };
+  nameInput?.addEventListener("input", updateHint);
+  updateHint();
   document.getElementById("cancel-ex")?.addEventListener("click", () => drawExercisesEdit(root, exercises, ctx, helpers, null));
 
   document.getElementById("save-ex")?.addEventListener("click", async () => {

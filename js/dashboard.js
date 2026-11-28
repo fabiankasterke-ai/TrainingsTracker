@@ -182,7 +182,8 @@ export async function renderHomeView(root, params, helpers) {
       </div>
 
       <div class="widget-link-row">
-        <button class="btn btn-secondary" id="goto-structure2">📋 Trainingsplan bearbeiten</button>
+        <button class="btn btn-secondary" id="goto-structure2">📋 Plan bearbeiten</button>
+        <button class="btn btn-secondary" id="goto-library">📚 Übungen</button>
       </div>
     `;
 
@@ -219,6 +220,7 @@ export async function renderHomeView(root, params, helpers) {
       renderHomeView(root, {}, helpers);
     });
 
+    document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
     document.getElementById("ps-manage")?.addEventListener("click", () => helpers.push({ name: "plans" }));
 
     document.getElementById("next-training-cta")?.addEventListener("click", () => {

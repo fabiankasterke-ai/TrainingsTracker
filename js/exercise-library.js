@@ -1,0 +1,441 @@
+// ============================================================================
+// Übungsbibliothek – für alle Nutzer:innen gleich, liegt als Datei in der App
+// (kein Supabase-Speicher nötig, funktioniert offline).
+//
+// Jeder Eintrag:
+//   id, name, group (Muskelgruppe für Filter), equipment, aliases (andere
+//   Schreibweisen → damit bestehende Übungen in Plänen automatisch erkannt
+//   werden), primary/secondary (Muskeln für die Einfärbung, siehe
+//   MUSCLE_LABELS in mannequin.js), cues (Ausführungshinweise),
+//   defaults (Vorschlag für Sätze/Wdh./Pause), anim (Bewegung, siehe mannequin.js).
+//
+// Neue Übung ergänzen: Eintrag unten anhängen – meist reicht es, eine der
+// Bewegungs-Vorlagen (T.xxx) wiederzuverwenden.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Bewegungs-Vorlagen
+// ---------------------------------------------------------------------------
+const SEAT = [0, 0.56, 0];
+const stand = (A, B, o = {}) => ({ anchor: "feet", A, B, ...o });
+const seated = (A, B, o = {}) => ({ root: SEAT, A, B, ...o, both: { hip: 88, knee: 88, ...(o.both || {}) } });
+const supine = (A, B, o = {}) => ({ root: [0, 0.58, 0.1], A, B, yaw: 1.2, pitch: 0.35, ...o, both: { tilt: -90, hip: 4, knee: 95, ...(o.both || {}) }, props: { base: ["back"], ...(o.props || {}) } });
+const incline = (A, B, o = {}) => ({ root: SEAT, A, B, yaw: 1.15, ...o, both: { tilt: -40, hip: 50, knee: 92, ...(o.both || {}) }, props: { base: ["back", "seat"], ...(o.props || {}) } });
+
+// Druckbewegung vom Körper weg (Bankdrücken, Brustpresse – im Körper-Koordinatensystem)
+const PRESS_A = { shAbd: 72, shFlex: 0, elbow: 96 };
+const PRESS_B = { shAbd: 14, shFlex: 84, elbow: 6 };
+// Fliegende Bewegung (Butterfly)
+const FLY_OPEN = { shAbd: 85, shFlex: 0, elbow: 18 };
+const FLY_CLOSED = { shAbd: 85, shFlex: 82, elbow: 18 };
+// Überkopfdrücken
+const OHP_A = { shAbd: 84, shTwist: 90, elbow: 100 };
+const OHP_B = { shAbd: 165, shTwist: 90, elbow: 10 };
+// Latzug
+const PULL_A = { shAbd: 165, shTwist: 90, elbow: 15 };
+const PULL_B = { shAbd: 72, shTwist: 90, elbow: 118 };
+
+const T = {
+  lateralRaise: (hands = "db") => stand({ shAbd: 12, elbow: 14, shFlex: 6 }, { shAbd: 86, elbow: 16, shFlex: 8 }, { yaw: 0.3, props: { hands } }),
+  lateralRaiseMachine: () => seated({ shAbd: 12, elbow: 85, shFlex: 8 }, { shAbd: 84, elbow: 85, shFlex: 8 }, { yaw: 0.35, props: { base: ["seat"] } }),
+  lateralRaiseCable: () => stand({ shAbd_l: 10, elbow_l: 12 }, { shAbd_l: 85, elbow_l: 14 }, { oneArm: true, yaw: 0.3, props: { hands: "handle" } }),
+  frontRaise: () => stand({ shFlex: 6, elbow: 8 }, { shFlex: 88, elbow: 10 }, { yaw: 1.2, props: { hands: "db" } }),
+  reverseFlyDb: () => stand({ lean: 62, hip: 20, knee: 22, shFlex: 62, shAbd: 8, elbow: 18 }, { lean: 62, hip: 20, knee: 22, shFlex: 62, shAbd: 75, elbow: 18 }, { yaw: 0.5, props: { hands: "db" } }),
+  reverseFlyMachine: (oneArm = false) =>
+    oneArm
+      ? seated({ shAbd_l: 85, shFlex_l: 82, elbow_l: 10 }, { shAbd_l: 85, shFlex_l: -5, elbow_l: 10 }, { oneArm: true, yaw: 2.6, pitch: 0.45, props: { hands: "handle", base: ["seat"] } })
+      : seated({ shAbd: 85, shFlex: 82, elbow: 10 }, { shAbd: 85, shFlex: -5, elbow: 10 }, { yaw: 2.6, pitch: 0.45, props: { hands: "handle", base: ["seat"] } }),
+  shoulderPress: (hands = "db", base = ["back", "seat"]) => seated(OHP_A, OHP_B, { yaw: 0.5, props: { hands, base } }),
+  uprightRow: () => stand({ shAbd: 14, shTwist: -90, elbow: 8 }, { shAbd: 84, shTwist: -90, elbow: 112 }, { yaw: 0.4, props: { hands: "bar" } }),
+
+  benchPress: (hands = "bar") => supine(PRESS_A, PRESS_B, { props: { hands } }),
+  closeGripBench: () => supine({ shAbd: 30, shFlex: 25, elbow: 105 }, { shAbd: 12, shFlex: 85, elbow: 6 }, { props: { hands: "bar" } }),
+  inclinePress: (hands = "bar") => incline(PRESS_A, PRESS_B, { props: { hands } }),
+  chestPress: (inclined = false) =>
+    inclined
+      ? incline(PRESS_A, PRESS_B, { both: { tilt: -22, hip: 68 }, props: { hands: "handle" } })
+      : seated(PRESS_A, PRESS_B, { yaw: 1.1, props: { hands: "handle", base: ["back", "seat"] } }),
+  pecDeck: () => seated(FLY_OPEN, FLY_CLOSED, { yaw: 0.5, pitch: 0.4, props: { hands: "handle", base: ["back", "seat"] } }),
+  dbFly: () => supine(FLY_OPEN, FLY_CLOSED, { props: { hands: "dbN" } }),
+  cableCross: () => stand({ ...FLY_OPEN, lean: 18, shFlex: -5 }, { ...FLY_CLOSED, lean: 18, shFlex: 85, shAbd: 70 }, { yaw: 0.5, props: { hands: "handle" } }),
+  pushup: () => ({ anchor: "hands", anchorPos: [0.04, 0.0], A: { tilt: 76, shFlex: 86, shAbd: 14, elbow: 2, hip: 0, knee: 0 }, B: { tilt: 84, shFlex: 30, shAbd: 30, elbow: 62, hip: 0, knee: 0 }, yaw: 1.4, flatFeet: false }),
+  dips: () => ({ anchor: "hands", anchorPos: [1.25, 0.0], A: { lean: 12, shFlex: -8, elbow: 4, knee: 70, hip: 10 }, B: { lean: 22, shFlex: -52, elbow: 95, knee: 70, hip: 10 }, yaw: 1.35, flatFeet: false, props: { base: ["bars"] } }),
+
+  latPulldown: (hands = "cablebar") => seated({ ...PULL_A }, { ...PULL_B, lean: -12 }, { yaw: 0.35, props: { hands, base: ["seat"] } }),
+  closePulldown: () => seated({ shFlex: 172, elbow: 8 }, { shFlex: 25, elbow: 115, lean: -14 }, { yaw: 1.3, props: { hands: "handle", base: ["seat"] } }),
+  pullup: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", A: { ...PULL_A, knee: 35, hip: 5 }, B: { ...PULL_B, knee: 35, hip: 10, lean: -8 }, yaw: 0.35, flatFeet: false, props: { base: ["bars"] } }),
+  seatedRow: (hands = "handle") => ({ root: [0, 0.45, 0], both: { hip: 82, knee: 28 }, A: { lean: 16, shFlex: 84, elbow: 4 }, B: { lean: -6, shFlex: -18, elbow: 102 }, yaw: 1.45, flatFeet: false, props: { hands, base: ["seatLow"] } }),
+  wideRow: () => seated({ shAbd: 70, shFlex: 82, elbow: 6 }, { shAbd: 70, shFlex: -10, elbow: 92 }, { yaw: 2.4, pitch: 0.45, props: { hands: "handle", base: ["seat", "front"] } }),
+  bentRow: (hands = "bar") => stand({ lean: 52, hip: 14, knee: 22, shFlex: 52, elbow: 4 }, { lean: 52, hip: 14, knee: 22, shFlex: -12, elbow: 98 }, { yaw: 1.45, props: { hands } }),
+  oneArmRow: () => stand({ lean: 68, hip: 28, knee: 30, shFlex_l: 68, elbow_l: 4, shFlex_r: 62, elbow_r: 12 }, { lean: 68, hip: 28, knee: 30, shFlex_l: -10, elbow_l: 100, shFlex_r: 62, elbow_r: 12 }, { oneArm: true, yaw: 1.2, props: { hands: "db" } }),
+  standingRow: () => stand({ lean: 14, knee: 20, hip: 12, shFlex: 84, elbow: 4 }, { lean: 4, knee: 20, hip: 12, shFlex: -16, elbow: 100 }, { yaw: 1.45, props: { hands: "handle" } }),
+  pullover: () => supine({ shFlex: 172, shAbd: 10, elbow: 14 }, { shFlex: 78, shAbd: 10, elbow: 14 }, { props: { hands: "dbN" } }),
+  hyperext: () => ({ root: [0, 1.12, 0], both: { tilt: 48, hip: 0, knee: 4, shFlex: 25, shAbd: 25, elbow: 130 }, A: { lean: 82 }, B: { lean: -2 }, yaw: 1.45, flatFeet: false, props: { base: ["thighFront"] } }),
+  deadlift: () => stand({ lean: 56, hip: 58, knee: 72, shFlex: 56, elbow: 2, hipAbd: 6 }, { lean: 0, hip: 2, knee: 3, shFlex: 0, elbow: 2, hipAbd: 6 }, { yaw: 1.3, dur: 3.2, props: { hands: "bar" } }),
+  rdl: () => stand({ lean: 0, hip: 2, knee: 12, shFlex: 0, elbow: 2 }, { lean: 72, hip: 8, knee: 16, shFlex: 72, elbow: 2 }, { yaw: 1.45, dur: 3.2, props: { hands: "bar" } }),
+
+  curl: (hands = "db") => stand({ elbow: 8, shFlex: 0, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { elbow: 140, shFlex: 12, shAbd: hands === "db" || hands === "dbN" ? 6 : 12 }, { yaw: 0.9, props: { hands } }),
+  concentrationCurl: () => ({ root: [0, 0.56, 0], both: { hip: 88, knee: 88, hipAbd: 22, lean: 38, shFlex_l: 40, shAbd_l: 6, shFlex_r: 30, elbow_r: 40 }, A: { elbow_l: 6 }, B: { elbow_l: 135 }, oneArm: true, yaw: 0.8, props: { hands: "db", base: ["seatLow"] } }),
+  preacherCurl: () => seated({ shFlex: 48, shAbd: 10, elbow: 15 }, { shFlex: 48, shAbd: 10, elbow: 128 }, { yaw: 1.2, props: { hands: "handle", base: ["seat"] } }),
+  cableCurl: () => stand({ elbow: 8, shFlex: 6, shAbd: 12 }, { elbow: 138, shFlex: 14, shAbd: 12 }, { yaw: 0.9, props: { hands: "cablebar" } }),
+
+  overheadExt: (hands = "sz") => stand({ shFlex: 168, shAbd: 8, elbow: 138 }, { shFlex: 172, shAbd: 8, elbow: 10 }, { yaw: 1.1, props: { hands } }),
+  pushdown: (hands = "rope") => stand({ lean: 10, shFlex: 8, shAbd: 8, elbow: 98 }, { lean: 10, shFlex: 4, shAbd: 10, elbow: 4 }, { yaw: 1.2, props: { hands } }),
+  skullcrusher: () => supine({ shFlex: 105, shAbd: 8, elbow: 120 }, { shFlex: 95, shAbd: 8, elbow: 6 }, { props: { hands: "sz" } }),
+  kickback: () => stand({ lean: 62, hip: 24, knee: 26, shFlex_l: -12, elbow_l: 95, shFlex_r: 58, elbow_r: 15 }, { lean: 62, hip: 24, knee: 26, shFlex_l: -18, elbow_l: 4, shFlex_r: 58, elbow_r: 15 }, { oneArm: true, yaw: 1.45, props: { hands: "db" } }),
+
+  squat: (opts = {}) => stand({ lean: 6, hip: 6, knee: 8, hipAbd: opts.wide ? 16 : 9 }, { lean: opts.lean ?? 34, hip: 98, knee: 112, hipAbd: opts.wide ? 22 : 13 }, {
+    yaw: 1.0, dur: 3.2,
+    both: opts.arms || { shAbd: 62, shTwist: 90, elbow: 135, shFlex: 55 },
+    props: { hands: "hands" in opts ? opts.hands : "bar", base: opts.base },
+  }),
+  hackSquat: () => ({ ...stand({ hip: 6, knee: 8 }, { hip: 96, knee: 108 }), both: { tilt: -18, shAbd: 40, elbow: 120, shFlex: 30, shTwist: 90 }, yaw: 1.45, dur: 3.2 }),
+  legPress: () => ({ root: [0, 0.5, 0], both: { tilt: -55, shAbd: 20, elbow: 20 }, A: { hip: 102, knee: 108 }, B: { hip: 74, knee: 8 }, yaw: 1.45, flatFeet: false, dur: 3.0, props: { base: ["back"] } }),
+  legExtension: () => seated({ lean: -8, knee: 92, shFlex: 22, elbow: 30, shAbd: 14 }, { lean: -8, knee: 4, shFlex: 22, elbow: 30, shAbd: 14 }, { yaw: 1.35, flatFeet: false, props: { base: ["seat", "back"] } }),
+  legCurlLying: () => ({ root: [0, 0.66, 0], both: { tilt: 90, hip: 0, shFlex: 150, shAbd: 18, elbow: 30 }, A: { knee: 4 }, B: { knee: 118 }, yaw: 1.45, flatFeet: false, props: { base: ["front", "thighFront"] } }),
+  legCurlSeated: () => seated({ lean: -10, hip: 92, knee: 8, shFlex: 22, elbow: 30, shAbd: 14 }, { lean: -10, hip: 92, knee: 100, shFlex: 22, elbow: 30, shAbd: 14 }, { yaw: 1.45, flatFeet: false, props: { base: ["seat", "back"] } }),
+  lunge: () => stand(
+    { hip_l: 22, knee_l: 8, hip_r: -16, knee_r: 6, heel_r: 30 },
+    { hip_l: 82, knee_l: 92, hip_r: -12, knee_r: 96, heel_r: 30, lean: 6 },
+    { yaw: 1.45, dur: 3.0, props: { hands: "db" } }
+  ),
+  hipThrust: () => ({ anchor: "feet", anchorZ: 0.55, A: { tilt: -60, hip: 60, knee: 100, shAbd: 55, elbow: 20 }, B: { tilt: -92, hip: 0, knee: 92, shAbd: 55, elbow: 20 }, yaw: 1.45, pitch: 0.25, flatFeet: true, props: { base: ["shoulderBench"] } }),
+  abduction: () => seated({ hipAbd: 4 }, { hipAbd: 38 }, { both: { shAbd: 20, elbow: 30 }, yaw: 0.25, pitch: 0.45, props: { base: ["seat", "back"] } }),
+  adduction: () => seated({ hipAbd: 38 }, { hipAbd: 4 }, { both: { shAbd: 20, elbow: 30 }, yaw: 0.25, pitch: 0.45, props: { base: ["seat", "back"] } }),
+  calfStanding: () => stand({ heel: 0 }, { heel: 38 }, { yaw: 1.45, dur: 2.2 }),
+  calfSeated: () => ({ anchor: "feet", both: { hip: 88, knee: 88, shFlex: 30, elbow: 70 }, A: { heel: 0 }, B: { heel: 36 }, yaw: 1.45, dur: 2.2, props: { base: ["seatLow"] } }),
+
+  crunch: () => ({ root: [0, 0.12, 0], both: { tilt: -90, hip: 62, knee: 105, shFlex: 160, shAbd: 45, elbow: 140 }, A: { lean: 0 }, B: { lean: 38 }, yaw: 1.45, pitch: 0.3, flatFeet: true }),
+  declineCrunch: () => ({ root: [0, 0.78, 0], both: { tilt: -112, hip: 70, knee: 100, shFlex: 160, shAbd: 45, elbow: 140 }, A: { lean: 0 }, B: { lean: 52 }, yaw: 1.45, pitch: 0.3, flatFeet: false, props: { base: ["back"] } }),
+  legRaise: () => ({ root: [0, 0.12, 0], both: { tilt: -90, shAbd: 14, elbow: 6, knee: 6 }, A: { hip: 2 }, B: { hip: 86 }, yaw: 1.45, pitch: 0.3, flatFeet: false }),
+  hangingLegRaise: () => ({ anchor: "hands", anchorPos: [2.15, 0.0], barType: "pullup", both: { shFlex: 172, shAbd: 18, elbow: 6 }, A: { hip: 2, knee: 6 }, B: { hip: 92, knee: 10 }, yaw: 1.3, flatFeet: false, props: { base: ["bars"] } }),
+  plank: () => ({ root: [0, 0.24, 0], both: { tilt: 84, shFlex: 92, shAbd: 10, elbow: 92, hip: 0, knee: 0 }, A: { dy: 0, lean: 0 }, B: { dy: 0.015, lean: -3 }, yaw: 1.45, dur: 3.5, flatFeet: false }),
+};
+
+// ---------------------------------------------------------------------------
+// Bibliothek
+// ---------------------------------------------------------------------------
+const ex = (id, name, group, equipment, primary, secondary, cues, anim, defaults, aliases = []) => ({
+  id, name, group, equipment, primary, secondary, cues, anim, defaults, aliases,
+});
+const D = (sets, reps, rest) => ({ sets, reps, rest });
+
+export const EXERCISE_GROUPS = ["Brust", "Rücken", "Schultern", "Bizeps", "Trizeps", "Beine", "Po & Hüfte", "Waden", "Bauch"];
+
+export const EXERCISE_LIBRARY = [
+  // ---------------- BRUST ----------------
+  ex("bankdruecken-lh", "Bankdrücken (Langhantel)", "Brust", "Langhantel", ["chest"], ["triceps", "deltsFront"],
+    ["Schulterblätter zusammen und nach unten ziehen", "Stange kontrolliert zur unteren Brust senken", "Füße fest am Boden, Po bleibt auf der Bank"],
+    T.benchPress("bar"), D(4, "6-10", 120), ["bankdrücken", "bench press", "flachbankdrücken"]),
+  ex("bankdruecken-kh", "Bankdrücken (Kurzhantel)", "Brust", "Kurzhanteln", ["chest"], ["triceps", "deltsFront"],
+    ["Hanteln auf Brusthöhe, Ellbogen ca. 45° vom Körper", "Nach oben drücken, oben leicht zusammenführen", "Langsam und tief absenken"],
+    T.benchPress("db"), D(3, "8-12", 90), ["kurzhantel bankdrücken", "kh bankdrücken"]),
+  ex("schraegbank-lh", "Schrägbankdrücken (Langhantel)", "Brust", "Langhantel", ["chest", "deltsFront"], ["triceps"],
+    ["Bank auf ca. 30–45° einstellen", "Stange zur oberen Brust senken", "Schulterblätter fixiert lassen"],
+    T.inclinePress("bar"), D(3, "8-10", 90), ["schrägbankdrücken", "incline bench"]),
+  ex("schraegbank-multipresse", "Schrägbank Multipresse", "Brust", "Multipresse", ["chest", "deltsFront"], ["triceps"],
+    ["Bank so stellen, dass die Stange über der oberen Brust landet", "Kontrolliert absenken, kurz vor der Brust stoppen", "Explosiv hochdrücken, Ellbogen nicht ganz durchstrecken"],
+    T.inclinePress("bar"), D(3, "10", 90), ["schrägbank multipresse", "schrägbankdrücken multipresse", "multipresse schrägbank"]),
+  ex("schraegbank-kh", "Schrägbankdrücken (Kurzhantel)", "Brust", "Kurzhanteln", ["chest", "deltsFront"], ["triceps"],
+    ["Bank auf ca. 30° einstellen", "Hanteln seitlich der oberen Brust absenken", "Oben nicht zusammenschlagen"],
+    T.inclinePress("db"), D(3, "8-12", 90), ["kurzhantel schrägbankdrücken"]),
+  ex("brustpresse", "Brustpresse (Maschine)", "Brust", "Maschine", ["chest"], ["triceps", "deltsFront"],
+    ["Griffe auf Brusthöhe einstellen", "Rücken bleibt am Polster, Brust raus", "Nach vorne drücken, langsam zurück"],
+    T.chestPress(false), D(3, "10-12", 60), ["brustpresse maschine", "chest press", "brustpresse sitzend"]),
+  ex("brustpresse-schraeg", "Brustpresse Schräg (Maschine)", "Brust", "Maschine", ["chest", "deltsFront"], ["triceps"],
+    ["Sitz so einstellen, dass die Griffe auf Höhe der oberen Brust sind", "Schräg nach oben-vorne drücken", "Langsam zurück, Spannung halten"],
+    T.chestPress(true), D(3, "8-12", 90), ["brustpresse schräg", "schräge brustpresse", "incline chest press"]),
+  ex("butterfly", "Butterfly (Maschine)", "Brust", "Maschine", ["chest"], ["deltsFront"],
+    ["Ellbogen leicht gebeugt und auf Schulterhöhe", "Arme vor der Brust zusammenführen, kurz halten", "Langsam öffnen bis zur Dehnung"],
+    T.pecDeck(), D(3, "12-15", 60), ["butterfly maschine", "pec deck", "butterfly"]),
+  ex("fliegende-kh", "Fliegende (Kurzhantel)", "Brust", "Kurzhanteln", ["chest"], ["deltsFront"],
+    ["Leicht gebeugte Arme, wie eine Umarmung", "Seitlich bis zur Dehnung absenken", "Über der Brust zusammenführen"],
+    T.dbFly(), D(3, "12", 60), ["fliegende", "kurzhantel fliegende", "flys"]),
+  ex("cable-crossover", "Kabelzug Crossover", "Brust", "Kabelzug", ["chest"], ["deltsFront"],
+    ["Schritt nach vorne, Oberkörper leicht vorgeneigt", "Griffe in einem Bogen vor dem Körper zusammenführen", "Kontrolliert zurück in die Dehnung"],
+    T.cableCross(), D(3, "12-15", 60), ["crossover", "cable fly", "kabel fliegende"]),
+  ex("liegestuetze", "Liegestütze", "Brust", "Körpergewicht", ["chest", "triceps"], ["deltsFront", "abs"],
+    ["Hände etwas weiter als schulterbreit", "Körper bildet eine gerade Linie, Bauch fest", "Brust bis knapp über den Boden senken"],
+    T.pushup(), D(3, "10-20", 60), ["liegestütz", "push ups", "pushups"]),
+  ex("dips", "Dips", "Brust", "Barren", ["chest", "triceps"], ["deltsFront"],
+    ["Oberkörper leicht nach vorne für mehr Brust", "Absenken bis Oberarme etwa waagerecht", "Schultern nicht hochziehen"],
+    T.dips(), D(3, "8-12", 90), ["dips barren", "barrenstütz"]),
+
+  // ---------------- RÜCKEN ----------------
+  ex("latzug", "Latzug (breit)", "Rücken", "Kabelzug", ["lats"], ["biceps", "upperBack", "deltsRear"],
+    ["Stange breit greifen, Brust raus", "Zur oberen Brust ziehen, Ellbogen nach unten führen", "Langsam nach oben, Lat dehnen"],
+    T.latPulldown(), D(3, "10", 90), ["latzug von oben", "latziehen", "lat pulldown", "latzug von oben / klimmzüge", "latzug klimmzüge"]),
+  ex("latzug-eng", "Latzug (enger Griff)", "Rücken", "Kabelzug", ["lats"], ["biceps", "upperBack"],
+    ["V-Griff oder enger Untergriff", "Zum Brustbein ziehen, Ellbogen eng am Körper", "Oben volle Streckung"],
+    T.closePulldown(), D(3, "10-12", 90), ["enger latzug", "latzug eng", "latzug untergriff"]),
+  ex("klimmzuege", "Klimmzüge", "Rücken", "Körpergewicht", ["lats"], ["biceps", "upperBack"],
+    ["Schulterbreit oder etwas breiter greifen", "Brust zur Stange ziehen", "Kontrolliert bis fast zur vollen Streckung ablassen"],
+    T.pullup(), D(3, "6-10", 120), ["klimmzug", "pull ups", "pullups"]),
+  ex("rudern-sitzend-kabel", "Rudern sitzend (Kabel)", "Rücken", "Kabelzug", ["upperBack", "lats"], ["biceps", "deltsRear"],
+    ["Aufrecht sitzen, Knie leicht gebeugt", "Griff zum Bauch ziehen, Schulterblätter zusammen", "Arme nach vorne strecken, Rücken bleibt gerade"],
+    T.seatedRow(), D(3, "12-15", 60), ["rudern sitzen", "rudern sitzend", "kabelrudern", "seated row"]),
+  ex("rudern-breit-sitzend", "Breites Rudern im Sitzen (Maschine)", "Rücken", "Maschine", ["upperBack", "deltsRear"], ["lats", "biceps"],
+    ["Brust ans Polster, breiter Griff", "Ellbogen weit nach hinten-außen ziehen", "Oben Schulterblätter zusammendrücken"],
+    T.wideRow(), D(3, "8-10", 90), ["breites rudern im sitzen", "breites rudern sitzend", "breites rudern", "rudermaschine"]),
+  ex("lh-rudern", "Langhantelrudern (Obergriff)", "Rücken", "Langhantel", ["upperBack", "lats"], ["biceps", "deltsRear", "lowerBack"],
+    ["Oberkörper ca. 45° vorgeneigt, Rücken gerade", "Stange Richtung Bauchnabel ziehen", "Kontrolliert ablassen"],
+    T.bentRow("bar"), D(3, "8-10", 90), ["langhantelrudern", "vorgebeugtes rudern", "barbell row"]),
+  ex("lh-rudern-untergriff", "Langhantelrudern im Untergriff", "Rücken", "Langhantel", ["lats", "upperBack"], ["biceps", "deltsRear"],
+    ["Oberkörper ca. 45° vorgeneigt, Rücken gerade", "Stange Richtung Bauchnabel ziehen, Ellbogen eng", "Schulterblätter oben zusammenziehen, langsam ablassen"],
+    T.bentRow("bar"), D(4, "12", 90), ["rudern im untergriff", "langhantel rudern im untergriff", "untergriff rudern"]),
+  ex("kh-rudern-einarmig", "Kurzhantelrudern einarmig", "Rücken", "Kurzhantel", ["lats", "upperBack"], ["biceps", "deltsRear"],
+    ["Freie Hand und Knie auf der Bank abstützen", "Hantel Richtung Hüfte ziehen", "Rücken bleibt flach, nicht verdrehen"],
+    T.oneArmRow(), D(3, "10-12", 60), ["einarmiges rudern", "kurzhantelrudern"]),
+  ex("rudern-stehend", "Rudern im Stehen (Kabel)", "Rücken", "Kabelzug", ["upperBack", "lats"], ["biceps", "deltsRear"],
+    ["Stabiler Stand, Knie leicht gebeugt", "Griff zum Bauch ziehen, Brust raus", "Langsam nach vorne strecken"],
+    T.standingRow(), D(3, "8-12", 90), ["rudern im stehen", "stehendes rudern"]),
+  ex("ueberzuege", "Überzüge", "Rücken", "Kurzhantel", ["lats"], ["chest", "triceps"],
+    ["Hantel mit beiden Händen über der Brust", "Mit leicht gebeugten Armen hinter den Kopf absenken", "Über den Lat zurück über die Brust ziehen"],
+    T.pullover(), D(3, "10-12", 60), ["überzüge", "pullover", "ueberzuege"]),
+  ex("hyperextensions", "Hyperextensions", "Rücken", "Hyperextension-Bank", ["lowerBack"], ["glutes", "hamstrings"],
+    ["Hüfte knapp vor dem Polster", "Langsam nach unten rollen", "Bis zur geraden Linie aufrichten, nicht überstrecken"],
+    T.hyperext(), D(3, "15", 60), ["hyperextension", "rückenstrecker"]),
+  ex("kreuzheben", "Kreuzheben", "Rücken", "Langhantel", ["lowerBack", "glutes", "hamstrings"], ["quads", "upperBack", "forearms"],
+    ["Stange über der Fußmitte, nah am Schienbein", "Rücken gerade, Brust raus, Lat fest", "Aus den Beinen hochdrücken, Hüfte oben strecken"],
+    T.deadlift(), D(2, "8-10", 120), ["deadlift"]),
+  ex("rdl", "Rumänisches Kreuzheben", "Rücken", "Langhantel", ["hamstrings", "glutes"], ["lowerBack"],
+    ["Knie leicht gebeugt und fixiert", "Hüfte nach hinten schieben, Stange nah an den Beinen", "Bis zur Dehnung hinten am Oberschenkel, dann Hüfte nach vorne"],
+    T.rdl(), D(4, "8-10", 90), ["rdls", "rdl", "rumänisches kreuzheben", "rdls/rumänisches kreuzheben", "romanian deadlift"]),
+  ex("butterfly-reverse", "Butterfly Reverse (Maschine)", "Rücken", "Maschine", ["deltsRear", "upperBack"], ["traps"],
+    ["Brust ans Polster, Griffe auf Schulterhöhe", "Arme mit leicht gebeugten Ellbogen nach hinten führen", "Langsam zurück, Spannung halten"],
+    T.reverseFlyMachine(false), D(3, "12-15", 60), ["butterfly reverse", "reverse butterfly", "reverse fly"]),
+  ex("butterfly-reverse-einarmig", "Butterfly Reverse einarmig", "Rücken", "Maschine", ["deltsRear", "upperBack"], ["traps"],
+    ["Seitlich zur Maschine sitzen bzw. Brust ans Polster", "Einen Arm in weitem Bogen nach hinten führen", "Bewusst aus der hinteren Schulter ziehen"],
+    T.reverseFlyMachine(true), D(3, "12-15", 60), ["butterfly reverse einarmig", "reverse butterfly einarmig"]),
+
+  // ---------------- SCHULTERN ----------------
+  ex("schulterdruecken-multipresse", "Schulterdrücken (Multipresse)", "Schultern", "Multipresse", ["deltsFront", "deltsSide"], ["triceps"],
+    ["Bank aufrecht, Stange vor dem Kopf", "Bis auf Kinnhöhe absenken", "Nach oben drücken, ohne Hohlkreuz"],
+    T.shoulderPress("bar"), D(3, "10-15", 60), ["schulterdrücken multipresse"]),
+  ex("schulterdruecken-kh", "Schulterdrücken (Kurzhantel)", "Schultern", "Kurzhanteln", ["deltsFront", "deltsSide"], ["triceps"],
+    ["Hanteln auf Schulterhöhe, Ellbogen unter den Händen", "Über den Kopf drücken", "Kontrolliert zurück auf Schulterhöhe"],
+    T.shoulderPress("db"), D(3, "8-12", 90), ["schulterdrücken", "kurzhantel schulterdrücken", "shoulder press"]),
+  ex("schulterpresse-maschine", "Schulterpresse (Maschine)", "Schultern", "Maschine", ["deltsFront", "deltsSide"], ["triceps"],
+    ["Sitz so einstellen, dass Griffe auf Schulterhöhe sind", "Nach oben drücken", "Langsam zurück"],
+    T.shoulderPress("handle"), D(3, "10-12", 60), ["schulterpresse"]),
+  ex("seitheben-kh", "Seitheben (Kurzhantel)", "Schultern", "Kurzhanteln", ["deltsSide"], ["traps"],
+    ["Leicht gebeugte Ellbogen, Arme seitlich bis Schulterhöhe", "Schultern unten lassen, nicht mit dem Nacken ziehen", "Kontrolliert absenken, kein Schwung"],
+    T.lateralRaise("db"), D(3, "12-15", 60), ["seitheben", "seitheben kh", "seitheben kurzhantel", "lateral raise"]),
+  ex("seitheben-maschine", "Seitheben (Maschine)", "Schultern", "Maschine", ["deltsSide"], ["traps"],
+    ["Schulter auf Höhe der Drehachse", "Mit den Ellbogen nach außen-oben drücken", "Oben kurz halten, langsam ablassen"],
+    T.lateralRaiseMachine(), D(3, "12", 60), ["seitheben maschine", "seitheben an der maschine"]),
+  ex("seitheben-kabel", "Seitheben am Kabel (einarmig)", "Schultern", "Kabelzug", ["deltsSide"], ["traps"],
+    ["Seitlich zum Kabelturm stehen, Griff vor dem Körper", "Arm seitlich bis Schulterhöhe heben", "Langsam zurück, Spannung halten"],
+    T.lateralRaiseCable(), D(3, "12-15", 60), ["kabel seitheben", "seitheben kabel"]),
+  ex("frontheben", "Frontheben (Kurzhantel)", "Schultern", "Kurzhanteln", ["deltsFront"], ["chest"],
+    ["Arme gestreckt vor dem Körper heben", "Bis Schulterhöhe, nicht höher", "Ohne Schwung absenken"],
+    T.frontRaise(), D(3, "12", 60), ["frontheben", "front raise"]),
+  ex("vorgebeugtes-seitheben", "Vorgebeugtes Seitheben (Kurzhantel)", "Schultern", "Kurzhanteln", ["deltsRear"], ["upperBack"],
+    ["Oberkörper weit vorgebeugt, Rücken gerade", "Arme seitlich nach oben führen", "Schulterblätter nicht hochziehen"],
+    T.reverseFlyDb(), D(3, "12-15", 60), ["reverse flys kurzhantel", "vorgebeugtes seitheben"]),
+  ex("aufrechtes-rudern", "Aufrechtes Rudern (Langhantel)", "Schultern", "Langhantel", ["deltsSide", "traps"], ["biceps"],
+    ["Etwa schulterbreit greifen", "Ellbogen führen die Bewegung, bis Schulterhöhe", "Stange nah am Körper"],
+    T.uprightRow(), D(3, "12", 90), ["aufrechtes rudern", "aufrechtes rudern langhantel", "upright row"]),
+
+  // ---------------- BIZEPS ----------------
+  ex("bizepscurls-kh", "Bizeps Curls (Kurzhantel)", "Bizeps", "Kurzhanteln", ["biceps"], ["forearms"],
+    ["Ellbogen eng am Körper, Handflächen nach vorne", "Hoch bis zur vollen Kontraktion, langsam ablassen", "Oberkörper bleibt ruhig, kein Schwung"],
+    T.curl("db"), D(3, "12-15", 60), ["bizeps curls kh", "bizepscurls kh", "kurzhantel curls", "bizeps curls", "bizepscurls"]),
+  ex("hammercurls", "Hammercurls", "Bizeps", "Kurzhanteln", ["biceps", "forearms"], [],
+    ["Neutraler Griff, Daumen zeigen nach oben", "Ellbogen fixiert", "Langsam ablassen"],
+    T.curl("dbN"), D(3, "10-12", 60), ["hammer curls"]),
+  ex("bizepscurls-sz", "Bizepscurls (SZ-Stange)", "Bizeps", "SZ-Stange", ["biceps"], ["forearms"],
+    ["Schulterbreit an den Knicken greifen", "Ellbogen bleiben seitlich am Körper", "Oben kurz anspannen, langsam ablassen"],
+    T.curl("sz"), D(3, "12", 60), ["bizepscurls sz stange", "bizepscurls sz-stange", "sz curls", "bizeps curls sz"]),
+  ex("bizepscurls-lh", "Bizepscurls (Langhantel)", "Bizeps", "Langhantel", ["biceps"], ["forearms"],
+    ["Schulterbreiter Untergriff", "Ohne Schwung aus dem Rücken curlen", "Kontrolliert ablassen"],
+    T.curl("bar"), D(3, "8-12", 60), ["langhantel curls", "barbell curl"]),
+  ex("konzentrationscurls", "Konzentrationscurls", "Bizeps", "Kurzhantel", ["biceps"], [],
+    ["Ellbogen an der Innenseite des Oberschenkels abstützen", "Langsam hochcurlen, oben kurz halten", "Ganz ablassen bis zur Streckung"],
+    T.concentrationCurl(), D(3, "15", 45), ["concentration curls", "konzentrations curls"]),
+  ex("bizepsmaschine", "Bizepsmaschine", "Bizeps", "Maschine", ["biceps"], ["forearms"],
+    ["Oberarme flach aufs Polster", "Hochcurlen bis zur vollen Kontraktion", "Nicht ganz ablegen, Spannung halten"],
+    T.preacherCurl(), D(3, "10", 60), ["bizeps maschine", "scottcurls", "scott curls", "preacher curl"]),
+  ex("kabelcurls", "Bizepscurls am Kabel", "Bizeps", "Kabelzug", ["biceps"], ["forearms"],
+    ["Stange am unteren Kabel, Ellbogen fixiert", "Hoch bis zur vollen Kontraktion", "Langsam zurück"],
+    T.cableCurl(), D(3, "12", 60), ["kabel curls"]),
+
+  // ---------------- TRIZEPS ----------------
+  ex("trizeps-ueberkopf-sz", "Trizepsdrücken Überkopf (SZ-Stange)", "Trizeps", "SZ-Stange", ["triceps"], [],
+    ["Oberarme senkrecht neben dem Kopf fixieren", "Nur die Unterarme bewegen, Stange hinter den Kopf ablassen", "Bauch fest, kein Hohlkreuz"],
+    T.overheadExt("sz"), D(3, "12-15", 60), ["trizeps drücken sz überkopf", "trizepsdrücken überkopf sz-stange", "trizepsdrücken überkopf", "trizeps überkopf"]),
+  ex("trizeps-ueberkopf-kh", "Trizepsdrücken Überkopf (Kurzhantel)", "Trizeps", "Kurzhantel", ["triceps"], [],
+    ["Hantel mit beiden Händen hinter dem Kopf", "Ellbogen zeigen nach oben", "Strecken ohne Schwung"],
+    T.overheadExt("dbN"), D(3, "12", 60), ["french press kurzhantel"]),
+  ex("trizeps-seil", "Trizepsdrücken am Kabel (Seil)", "Trizeps", "Kabelzug", ["triceps"], [],
+    ["Ellbogen seitlich am Körper fixieren", "Seil nach unten drücken und unten auseinanderziehen", "Langsam zurück bis ca. 90°"],
+    T.pushdown("rope"), D(3, "12", 60), ["trizeps seil kabelturm", "trizeps seil", "pushdown seil", "trizepsdrücken seil"]),
+  ex("trizeps-stange", "Trizepsdrücken am Kabel (Stange)", "Trizeps", "Kabelzug", ["triceps"], [],
+    ["Obergriff, Ellbogen fixiert", "Stange nach unten bis zur Streckung drücken", "Langsam zurück"],
+    T.pushdown("cablebar"), D(3, "12", 60), ["pushdown", "trizepsdrücken kabel"]),
+  ex("french-press", "French Press (SZ, liegend)", "Trizeps", "SZ-Stange", ["triceps"], [],
+    ["Oberarme senkrecht, leicht Richtung Kopf geneigt", "Stange zur Stirn senken", "Nur aus dem Ellbogen strecken"],
+    T.skullcrusher(), D(3, "10-12", 60), ["skull crusher", "stirndrücken", "french press"]),
+  ex("kickbacks", "Trizeps Kickbacks", "Trizeps", "Kurzhantel", ["triceps"], [],
+    ["Oberkörper vorgebeugt, Oberarm parallel zum Körper", "Unterarm nach hinten strecken", "Oberarm bewegt sich nicht"],
+    T.kickback(), D(3, "12-15", 45), ["kickbacks", "trizeps kickback"]),
+  ex("enges-bankdruecken", "Enges Bankdrücken", "Trizeps", "Langhantel", ["triceps"], ["chest", "deltsFront"],
+    ["Etwa schulterbreit greifen", "Ellbogen eng am Körper absenken", "Aus dem Trizeps hochdrücken"],
+    T.closeGripBench(), D(3, "8-10", 90), ["close grip bench"]),
+
+  // ---------------- BEINE ----------------
+  ex("kniebeuge", "Kniebeuge (Langhantel)", "Beine", "Langhantel", ["quads", "glutes"], ["hamstrings", "lowerBack"],
+    ["Füße schulterbreit, Knie zeigen Richtung Fußspitzen", "Hüfte nach hinten-unten, Brust bleibt aufrecht", "Über die ganze Fußsohle hochdrücken"],
+    T.squat(), D(4, "6-10", 120), ["kniebeugen", "squats", "squat", "back squat"]),
+  ex("squats-multipresse", "Squats (Multipresse)", "Beine", "Multipresse", ["quads", "glutes"], ["hamstrings"],
+    ["Füße etwas vor der Stange", "Kontrolliert tief beugen, Rücken gerade", "Über die Fersen hochdrücken"],
+    T.squat({ lean: 22 }), D(3, "15", 90), ["squats multipresse", "kniebeugen multipresse", "multipresse squats"]),
+  ex("goblet-squat", "Goblet Squat", "Beine", "Kurzhantel", ["quads", "glutes"], ["abs"],
+    ["Hantel senkrecht vor der Brust halten", "Tief beugen, Ellbogen zwischen die Knie", "Oberkörper aufrecht lassen"],
+    T.squat({ lean: 18, hands: "dbN", arms: { shFlex: 25, shAbd: 18, elbow: 145 } }), D(3, "10-12", 60), ["goblet squats"]),
+  ex("belt-squat", "Belt Squat (Maschine)", "Beine", "Maschine", ["quads", "glutes"], ["adductors"],
+    ["Breiter Stand, Fußspitzen leicht nach außen", "Oberkörper aufrecht, Griffe nur zur Stabilität", "Tief in die Hocke, über die ganze Sohle hochdrücken"],
+    T.squat({ wide: true, lean: 14, hands: null, arms: { shFlex: 35, elbow: 60, shAbd: 10 } }), D(3, "10", 90), ["belt squat maschine breiter stand", "belt squat", "belt squat maschine"]),
+  ex("hackenschmidt", "Hackenschmidt (Hacksquat)", "Beine", "Maschine", ["quads"], ["glutes"],
+    ["Rücken fest ans Polster, Schultern unter die Pads", "Tief beugen, Knie folgen den Fußspitzen", "Nicht ganz durchstrecken oben"],
+    T.hackSquat(), D(3, "10-15", 90), ["hackenschmidt/hacksquat", "hacksquat", "hack squat", "hackenschmidt"]),
+  ex("beinpresse", "Beinpresse 45°", "Beine", "Maschine", ["quads", "glutes"], ["hamstrings"],
+    ["Füße schulterbreit mittig auf die Platte", "Absenken bis ca. 90° im Knie, Po bleibt am Polster", "Wegdrücken, Knie nicht ganz durchstrecken"],
+    T.legPress(), D(4, "10", 90), ["beinpresse 45°", "beinpresse", "leg press", "beinpresse 45"]),
+  ex("beinstrecker", "Beinstrecker", "Beine", "Maschine", ["quads"], [],
+    ["Knie auf Höhe der Drehachse der Maschine", "Oben kurz halten und Oberschenkel anspannen", "Langsam zurück, Gewicht nicht aufschlagen lassen"],
+    T.legExtension(), D(3, "10-12", 60), ["beinstrecker", "leg extension", "beinstrecken"]),
+  ex("beinbeuger-liegend", "Beinbeuger liegend", "Beine", "Maschine", ["hamstrings"], ["calves"],
+    ["Knie knapp hinter dem Polster, Hüfte bleibt unten", "Fersen Richtung Po ziehen", "Langsam strecken"],
+    T.legCurlLying(), D(3, "12", 60), ["beinbeuger liegend", "liegender beinbeuger", "leg curl liegend"]),
+  ex("beinbeuger-sitzend", "Beinbeuger sitzend", "Beine", "Maschine", ["hamstrings"], ["calves"],
+    ["Knie auf Höhe der Drehachse, Oberschenkelpolster fest", "Unterschenkel nach unten-hinten ziehen", "Langsam zurück bis fast gestreckt"],
+    T.legCurlSeated(), D(3, "12-15", 60), ["beinbeuger sitzend", "sitzender beinbeuger", "leg curl sitzend"]),
+  ex("ausfallschritte", "Ausfallschritte (Kurzhantel)", "Beine", "Kurzhanteln", ["quads", "glutes"], ["hamstrings", "adductors"],
+    ["Großer Schritt nach vorne", "Hinteres Knie bis knapp über den Boden", "Vorderes Knie bleibt über dem Fuß"],
+    T.lunge(), D(3, "10 je Bein", 90), ["ausfallschritt", "lunges"]),
+
+  // ---------------- PO & HÜFTE ----------------
+  ex("hip-thrust", "Hip Thrust", "Po & Hüfte", "Langhantel", ["glutes"], ["hamstrings"],
+    ["Oberer Rücken an der Bank, Füße hüftbreit", "Hüfte hochdrücken bis zur geraden Linie", "Oben Po fest anspannen, Kinn zur Brust"],
+    T.hipThrust(), D(3, "10-12", 90), ["hipthrust", "hip thrusts", "glute bridge"]),
+  ex("abduktion", "Abduktion (Maschine)", "Po & Hüfte", "Maschine", ["abductors", "glutes"], [],
+    ["Aufrecht sitzen, Polster außen an den Knien", "Beine kontrolliert nach außen drücken", "Langsam zurück, Gewicht nicht absetzen"],
+    T.abduction(), D(3, "12-15", 60), ["abduktion", "abduktoren", "abductor"]),
+  ex("adduktion", "Adduktion (Maschine)", "Po & Hüfte", "Maschine", ["adductors"], [],
+    ["Polster innen an den Knien", "Beine kontrolliert zusammendrücken", "Langsam öffnen"],
+    T.adduction(), D(3, "12-15", 60), ["adduktion", "adduktoren", "adductor"]),
+
+  // ---------------- WADEN ----------------
+  ex("wadenheben-stehend", "Wadenheben stehend", "Waden", "Maschine", ["calves"], [],
+    ["Fußballen auf der Kante, Ferse frei", "So hoch wie möglich auf die Zehen", "Tief absenken bis zur Dehnung"],
+    T.calfStanding(), D(4, "12-15", 60), ["wadenheben", "calf raises", "wadenheben stehend"]),
+  ex("wadenheben-sitzend", "Wadenheben sitzend", "Waden", "Maschine", ["calves"], [],
+    ["Polster auf den Oberschenkeln knapp über den Knien", "Fersen maximal hochdrücken, oben halten", "Langsam tief absenken"],
+    T.calfSeated(), D(3, "15-20", 60), ["waden sitzend", "sitzendes wadenheben", "wadenheben sitzend"]),
+
+  // ---------------- BAUCH ----------------
+  ex("crunches", "Crunches", "Bauch", "Körpergewicht", ["abs"], ["obliques"],
+    ["Füße aufgestellt, Hände an den Schläfen", "Oberkörper einrollen, unterer Rücken bleibt am Boden", "Nicht am Kopf ziehen"],
+    T.crunch(), D(3, "20", 45), ["crunch", "bauchpresse"]),
+  ex("crunches-negativ", "Crunches Schrägbank negativ", "Bauch", "Bank", ["abs"], ["obliques"],
+    ["Beine unter den Polstern einhaken", "Oberkörper kontrolliert einrollen", "Langsam zurück, nicht ganz ablegen"],
+    T.declineCrunch(), D(3, "15-20", 60), ["crunches schrägbank negativ", "negativ crunches", "decline crunches"]),
+  ex("beinheben-liegend", "Beinheben liegend (Leg Raises)", "Bauch", "Körpergewicht", ["abs"], ["obliques"],
+    ["Rücken flach am Boden, Hände neben dem Körper", "Gestreckte Beine bis ca. 90° heben", "Langsam absenken, Füße nicht ablegen"],
+    T.legRaise(), D(4, "15", 45), ["leg raises", "beinheben"]),
+  ex("beinheben-haengend", "Beinheben hängend", "Bauch", "Klimmzugstange", ["abs"], ["obliques", "forearms"],
+    ["Ruhig hängen, kein Schwung", "Beine bis mindestens waagerecht heben", "Kontrolliert absenken"],
+    T.hangingLegRaise(), D(3, "10-15", 60), ["hanging leg raises", "hängendes beinheben"]),
+  ex("plank", "Plank (Unterarmstütz)", "Bauch", "Körpergewicht", ["abs"], ["obliques", "deltsFront"],
+    ["Ellbogen unter den Schultern", "Körper in einer Linie, Po nicht hochstrecken", "Bauch und Po fest anspannen, ruhig atmen"],
+    T.plank(), D(3, "30-60 Sek.", 45), ["unterarmstütz", "planks"]),
+];
+
+// ---------------------------------------------------------------------------
+// Zuordnung freier Übungsnamen → Bibliothekseintrag
+// ---------------------------------------------------------------------------
+export function normalizeName(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replaceAll("ä", "ae").replaceAll("ö", "oe").replaceAll("ü", "ue").replaceAll("ß", "ss")
+    .replace(/\bkh\b/g, "kurzhantel")
+    .replace(/\blh\b/g, "langhantel")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+const STOP = new Set(["im", "am", "an", "der", "die", "das", "mit", "von", "auf", "und", "zum", "zur", "in"]);
+const tokens = (s) => normalizeName(s).split(" ").filter((t) => t && !STOP.has(t));
+
+const byId = new Map(EXERCISE_LIBRARY.map((e) => [e.id, e]));
+const exactIndex = new Map();
+for (const e of EXERCISE_LIBRARY) {
+  for (const n of [e.name, ...e.aliases]) {
+    const k = normalizeName(n);
+    if (!exactIndex.has(k)) exactIndex.set(k, e);
+  }
+}
+
+export function getLibraryExercise(id) {
+  return byId.get(id) || null;
+}
+
+// Manuelle Zuordnungen (pro Gerät) – falls die automatische Erkennung danebenliegt
+const LINK_KEY = "tt_exercise_links_v1";
+function readLinks() {
+  try {
+    return JSON.parse(localStorage.getItem(LINK_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+export function setManualLink(exerciseName, libraryId) {
+  try {
+    const links = readLinks();
+    if (libraryId) links[normalizeName(exerciseName)] = libraryId;
+    else delete links[normalizeName(exerciseName)];
+    localStorage.setItem(LINK_KEY, JSON.stringify(links));
+  } catch {
+    /* Speicher nicht verfügbar – ignorieren */
+  }
+}
+
+export function findLibraryExercise(name) {
+  const key = normalizeName(name);
+  if (!key) return null;
+  const manual = readLinks()[key];
+  if (manual && byId.has(manual)) return byId.get(manual);
+  if (exactIndex.has(key)) return exactIndex.get(key);
+
+  // Unscharfe Suche: Wortüberschneidung mit Name/Aliasen
+  const q = new Set(tokens(name));
+  if (!q.size) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const e of EXERCISE_LIBRARY) {
+    for (const n of [e.name, ...e.aliases]) {
+      const t = new Set(tokens(n));
+      let inter = 0;
+      for (const w of q) {
+        if (t.has(w) || [...t].some((x) => x.length > 4 && (x.startsWith(w) || w.startsWith(x)))) inter++;
+      }
+      const score = inter / Math.max(q.size, t.size);
+      if (score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+  }
+  return bestScore >= 0.6 ? best : null;
+}
+
+export function searchLibrary(query, group) {
+  const q = tokens(query);
+  return EXERCISE_LIBRARY.filter((e) => {
+    if (group && e.group !== group) return false;
+    if (!q.length) return true;
+    const hay = normalizeName([e.name, e.equipment, e.group, ...e.aliases].join(" "));
+    return q.every((w) => hay.includes(w));
+  });
+}

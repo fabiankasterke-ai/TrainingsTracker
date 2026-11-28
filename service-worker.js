@@ -6,7 +6,7 @@
 // gelisteten Dateien erhöhen (z. B. v3 -> v4). Sonst bekommen Nutzer:innen
 // mit bereits installierter App weiter die alte, zwischengespeicherte Version
 // ausgeliefert, auch wenn im Deployment längst neuer Code liegt.
-const CACHE_NAME = "trainingstracker-shell-v7";
+const CACHE_NAME = "trainingstracker-shell-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -22,6 +22,11 @@ const APP_SHELL = [
   "./js/dashboard.js",
   "./js/data.js",
   "./js/history.js",
+  "./js/library.js",
+  "./js/exercise-library.js",
+  "./js/exercise-viewer-ui.js",
+  "./js/mannequin.js",
+  "./vendor/three.min.js",
   "./js/ui.js",
   "./js/app.js",
   "./manifest.json",
