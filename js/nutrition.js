@@ -32,7 +32,7 @@
 // Datenbank (js/food-library.js) berechnet – Name oder "foodId" genügt.
 // ============================================================================
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, openSheet } from "./ui.js";
-import { FOOD_CATEGORIES, FOOD_LIBRARY, findFood, getFood, gramsFor, nutrientsFor, searchFoods } from "./food-library.js";
+import { FOOD_CATEGORIES, FOOD_LIBRARY, DEFAULT_FAVORITES, findFood, getFood, gramsFor, nutrientsFor, searchFoods } from "./food-library.js";
 
 const TABLE = "nutrition_plans";
 const MACROS = [
@@ -509,28 +509,69 @@ export function renderNutritionImportView(root, params, helpers) {
 // Lebensmittel-Datenbank (Grundlage für den späteren Eigenbau)
 // ---------------------------------------------------------------------------
 const foodState = { q: "", cat: "" };
+// Favoriten pro Gerät (vorausgewählt: DEFAULT_FAVORITES)
+const FAV_KEY = "tt_food_favorites_v1";
+function getFavs() {
+  try {
+    const raw = localStorage.getItem(FAV_KEY);
+    return new Set(raw ? JSON.parse(raw) : DEFAULT_FAVORITES);
+  } catch {
+    return new Set(DEFAULT_FAVORITES);
+  }
+}
+function toggleFav(id) {
+  const f = getFavs();
+  f.has(id) ? f.delete(id) : f.add(id);
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify([...f]));
+  } catch {
+    /* ignorieren */
+  }
+  return f.has(id);
+}
 export function renderFoodsView(root, params, helpers) {
   root.innerHTML =
     topBar("Lebensmittel", `${FOOD_LIBRARY.length} Lebensmittel · Nährwerte je 100 g`, { showBack: true, showLogout: true }) +
     `<input class="lib-search" id="f-search" type="search" placeholder="Suchen, z. B. Quark, Reis, Lachs …" value="${escapeHtml(foodState.q)}" autocomplete="off" />
      <div class="lib-chips">
        <button type="button" class="lib-chip${foodState.cat ? "" : " on"}" data-cat="">Alle</button>
+       <button type="button" class="lib-chip${foodState.cat === "__fav" ? " on" : ""}" data-cat="__fav">⭐ Favoriten</button>
        ${FOOD_CATEGORIES.map((c) => `<button type="button" class="lib-chip${foodState.cat === c ? " on" : ""}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
      </div>
      <div id="f-list"></div>
      <p class="muted" style="text-align:center;font-size:11.5px;margin:12px 0 24px;">Richtwerte – einzelne Produkte können abweichen. Bald: eigene Mahlzeiten und Pläne daraus zusammenstellen.</p>`;
 
   const drawList = () => {
-    const items = searchFoods(foodState.q, foodState.cat);
+    const favs = getFavs();
+    const favOnly = foodState.cat === "__fav";
+    const items = searchFoods(foodState.q, favOnly ? "" : foodState.cat).filter((f) => !favOnly || favs.has(f.id));
     const list = root.querySelector("#f-list");
+    const row = (f) => `
+            <div class="list-item food-item" data-food="${f.id}">
+              <button type="button" class="fav-btn${favs.has(f.id) ? " on" : ""}" data-fav="${f.id}" aria-label="Favorit">${favs.has(f.id) ? "★" : "☆"}</button>
+              <div class="grow" style="min-width:0;">
+                <div class="card-title">${escapeHtml(f.name)}</div>
+                <div class="card-meta">P ${fmt(f.per100.protein, 1)} · KH ${fmt(f.per100.carbs, 1)} · F ${fmt(f.per100.fat, 1)} g</div>
+              </div>
+              <div class="food-kcal">${fmt(f.per100.kcal)}<span>kcal</span></div>
+            </div>`;
+    // Ohne Suche/Filter: Favoriten oben
+    const favBlock =
+      !foodState.q && !foodState.cat
+        ? (() => {
+            const fl = FOOD_LIBRARY.filter((f) => favs.has(f.id));
+            return fl.length ? `<div class="section-pill">⭐ Favoriten</div>${fl.map(row).join("")}` : "";
+          })()
+        : "";
     list.innerHTML = items.length
-      ? FOOD_CATEGORIES.map((c) => {
+      ? (favOnly ? `<div class="section-pill">⭐ Favoriten</div>${items.map(row).join("")}` : "") + favBlock + (favOnly ? "" : FOOD_CATEGORIES.map((c) => {
           const its = items.filter((f) => f.category === c);
           if (!its.length) return "";
           return `<div class="section-pill">${escapeHtml(c)}</div>${its
             .map(
               (f) => `
             <div class="list-item food-item" data-food="${f.id}">
+              <button type="button" class="fav-btn${favs.has(f.id) ? " on" : ""}" data-fav="${f.id}" aria-label="Favorit">${favs.has(f.id) ? "★" : "☆"}</button>
               <div class="grow" style="min-width:0;">
                 <div class="card-title">${escapeHtml(f.name)}</div>
                 <div class="card-meta">P ${fmt(f.per100.protein, 1)} · KH ${fmt(f.per100.carbs, 1)} · F ${fmt(f.per100.fat, 1)} g</div>
@@ -539,8 +580,15 @@ export function renderFoodsView(root, params, helpers) {
             </div>`
             )
             .join("")}`;
-        }).join("")
-      : emptyState("🔍", "Kein Lebensmittel gefunden.");
+        }).join(""))
+      : emptyState("🔍", favOnly ? "Noch keine Favoriten – tippe auf ☆ bei einem Lebensmittel." : "Kein Lebensmittel gefunden.");
+    list.querySelectorAll("[data-fav]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFav(el.dataset.fav);
+        drawList();
+      })
+    );
     list.querySelectorAll("[data-food]").forEach((el) => el.addEventListener("click", () => openPortion(getFood(el.dataset.food))));
   };
 
