@@ -33,6 +33,7 @@
 // ============================================================================
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, openSheet } from "./ui.js";
 import { FOOD_CATEGORIES, FOOD_LIBRARY, DEFAULT_FAVORITES, findFood, getFood, gramsFor, nutrientsFor, searchFoods } from "./food-library.js";
+import { getFoodInfo } from "./nutrition-info.js";
 
 const TABLE = "nutrition_plans";
 const MACROS = [
@@ -219,8 +220,10 @@ export async function renderNutritionView(root, params, helpers) {
     if (!plan) {
       root.innerHTML =
         topBar("Ernährung", "Ernährungsplan", { showBack: true, showLogout: true }) +
-        emptyState("🍽", "Noch kein Ernährungsplan. Importiere deinen Plan als JSON-Datei – genau wie beim Trainingsplan.") +
-        `<button class="btn btn-primary" id="n-import">⬆️ Ernährungsplan importieren</button>
+        emptyState("🍽", "Noch kein Ernährungsplan. Erstelle dir in wenigen Schritten einen eigenen Plan – oder importiere eine Datei.") +
+        `<button class="btn btn-primary" id="n-build">🧮 Plan selbst erstellen</button>
+         <div class="spacer"></div>
+         <button class="btn btn-secondary" id="n-import">⬆️ Ernährungsplan importieren</button>
          <div class="spacer"></div>
          <button class="btn btn-secondary" id="n-foods">🥗 Lebensmittel-Datenbank</button>
          <div class="spacer"></div>
@@ -276,7 +279,7 @@ export async function renderNutritionView(root, params, helpers) {
             (it) => `
           <div class="n-item">
             <div class="n-item-main">
-              <div class="n-item-name">${escapeHtml(it.name)}${it.source === "none" ? ' <span class="n-warn" title="Nicht in der Datenbank gefunden">?</span>' : ""}</div>
+              <div class="n-item-name">${it.food ? `<button type="button" class="info-btn sm" data-ninfo="${it.food.id}" aria-label="Info">i</button> ` : ""}${escapeHtml(it.name)}${it.source === "none" ? ' <span class="n-warn" title="Nicht in der Datenbank gefunden">?</span>' : ""}</div>
               <div class="n-item-meta">${it.amount !== null && it.amount !== undefined ? `${fmt(it.amount, 1)} ${escapeHtml(it.unit)}` : ""}${it.grams && !/^(g|ml)$/i.test(it.unit) ? ` · ${fmt(it.grams)} g` : ""}${it.note ? ` · ${escapeHtml(it.note)}` : ""}</div>
             </div>
             <div class="n-item-vals">
@@ -303,7 +306,11 @@ export async function renderNutritionView(root, params, helpers) {
          <button class="btn btn-secondary" id="n-manage">📋 Pläne (${plans.length})</button>
          <button class="btn btn-secondary" id="n-foods">🥗 Lebensmittel</button>
        </div>
-       <button class="btn btn-secondary" id="n-import">⬆️ Ernährungsplan importieren</button>
+       ${plan.data?.builder ? `<button class="btn btn-primary" id="n-edit">✎ Plan bearbeiten (Lebensmittel tauschen)</button><div class="spacer"></div>` : ""}
+       <div class="widget-link-row">
+         <button class="btn btn-secondary" id="n-build">🧮 Neuen Plan erstellen</button>
+         <button class="btn btn-secondary" id="n-import">⬆️ Importieren</button>
+       </div>
        <p class="muted" style="text-align:center;font-size:11.5px;margin-top:10px;">Nährwerte aus der Datei oder als Richtwerte aus der Lebensmittel-Datenbank berechnet.</p>
        <div class="spacer"></div>`;
 
@@ -314,11 +321,14 @@ export async function renderNutritionView(root, params, helpers) {
       })
     );
     root.querySelector("#n-manage")?.addEventListener("click", () => openManager(plan));
+    root.querySelector("#n-edit")?.addEventListener("click", () => helpers.push({ name: "nutritionBuilder", params: { planId: plan.id } }));
+    root.querySelectorAll("[data-ninfo]").forEach((b) => b.addEventListener("click", () => openFoodInfo(b.dataset.ninfo)));
     wireCommon();
   }
 
   function wireCommon() {
     root.querySelector("#n-import")?.addEventListener("click", () => helpers.push({ name: "nutritionImport" }));
+    root.querySelector("#n-build")?.addEventListener("click", () => helpers.push({ name: "nutritionBuilder" }));
     root.querySelector("#n-foods")?.addEventListener("click", () => helpers.push({ name: "foods" }));
     root.querySelector("#n-example")?.addEventListener("click", showExample);
   }
@@ -384,6 +394,27 @@ export async function renderNutritionView(root, params, helpers) {
   }
 
   draw();
+}
+
+export function openFoodInfo(id) {
+  const info = getFoodInfo(id);
+  if (!info) return;
+  const f = info.food;
+  openSheet(
+    `<div class="sheet-head"><span class="eyebrow">${escapeHtml(f.category)}</span><div class="sheet-title">${escapeHtml(f.name)}</div></div>
+     ${info.good.length ? `<div class="info-block good"><div class="info-h">👍 Warum gut</div>${info.good.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</div>` : ""}
+     ${info.watch.length ? `<div class="info-block watch"><div class="info-h">⚠️ Worauf achten</div>${info.watch.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</div>` : ""}
+     <div class="info-facts">
+       <div><span>${fmt(f.per100.kcal)}</span>kcal</div>
+       <div><span>${fmt(f.per100.protein, 1)} g</span>Eiweiß</div>
+       <div><span>${fmt(f.per100.carbs, 1)} g</span>KH</div>
+       <div><span>${fmt(f.per100.fat, 1)} g</span>Fett</div>
+       ${info.fiber !== null && info.fiber !== undefined ? `<div><span>${fmt(info.fiber, 1)} g</span>Ballaststoffe</div>` : ""}
+     </div>
+     <p class="sheet-hint" style="margin-top:6px;">je 100 g${info.micros ? ` · Reich an: ${escapeHtml(info.micros)}` : ""}</p>
+     <button type="button" class="btn btn-secondary" data-close>Schließen</button>`,
+    (sheet, close) => sheet.querySelector("[data-close]").addEventListener("click", close)
+  );
 }
 
 function showExample() {
@@ -617,6 +648,7 @@ function openPortion(food) {
        <div class="field" style="flex:1.4;"><label>Einheit</label><select id="p-unit">${units.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></div>
      </div>
      <div class="card n-summary" id="p-result" style="margin-bottom:10px;"></div>
+     <button type="button" class="btn btn-ghost btn-sm" id="p-info" style="margin-bottom:8px;">ⓘ Warum gut? Worauf achten?</button>
      <p class="sheet-hint">Je 100 g: ${fmt(food.per100.kcal)} kcal · P ${fmt(food.per100.protein, 1)} g · KH ${fmt(food.per100.carbs, 1)} g · F ${fmt(food.per100.fat, 1)} g</p>
      <button type="button" class="btn btn-secondary" data-close>Schließen</button>`,
     (sheet, close) => {
@@ -629,6 +661,7 @@ function openPortion(food) {
           <div class="n-kcal"><span>${fmt(n.kcal)}</span> kcal <small class="muted">(${fmt(g)} g)</small></div>
           <div class="n-macros">${MACROS.map(([k, label]) => `<div class="n-macro m-${k}"><div class="n-macro-label">${label}</div><div class="n-macro-val">${fmt(n[k], 1)} g</div></div>`).join("")}</div>`;
       };
+      sheet.querySelector("#p-info").addEventListener("click", () => openFoodInfo(food.id));
       sheet.querySelector("#p-amount").addEventListener("input", calc);
       sheet.querySelector("#p-unit").addEventListener("change", calc);
       sheet.querySelector("[data-close]").addEventListener("click", close);
