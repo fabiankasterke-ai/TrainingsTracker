@@ -1,6 +1,7 @@
 import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { setActivePlan } from "./data.js";
 import { renderNutritionWidget } from "./nutrition.js";
+import { renderNotesButton } from "./notes.js";
 
 const MONTH_NAMES = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -188,6 +189,7 @@ export async function renderHomeView(root, params, helpers) {
         <button class="btn btn-secondary" id="goto-structure2">📋 Plan bearbeiten</button>
         <button class="btn btn-secondary" id="goto-library">📚 Übungen</button>
       </div>
+      <button class="btn btn-secondary notes-link" id="goto-notes">📝 Meine Notizen</button>
     `;
 
     document.getElementById("ps-toggle-row").addEventListener("click", () => {
@@ -225,6 +227,7 @@ export async function renderHomeView(root, params, helpers) {
 
     document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
     renderNutritionWidget(document.getElementById("nutrition-widget"), helpers);
+    renderNotesButton(document.getElementById("goto-notes"), helpers);
     document.getElementById("ps-manage")?.addEventListener("click", () => helpers.push({ name: "plans" }));
 
     document.getElementById("next-training-cta")?.addEventListener("click", () => {
