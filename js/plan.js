@@ -1,3 +1,4 @@
+import { swapExercise } from "./exercise-swap.js";
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, formatRest } from "./ui.js";
 import { setActivePlan } from "./data.js";
 import { EXERCISE_LIBRARY, findLibraryExercise, getLibraryExercise } from "./exercise-library.js";
@@ -381,6 +382,7 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise, prefi
             <div class="card-title">${escapeHtml(ex.name)}</div>
             <div class="card-meta">${ex.target_sets} × ${escapeHtml(ex.target_reps)}${ex.rest_seconds ? " · Pause " + formatRest(ex.rest_seconds) : ""}${ex.notes ? " · " + escapeHtml(ex.notes) : ""}</div>
           </div>
+          <button class="icon-btn" data-swap-ex="${ex.id}" aria-label="Übung tauschen" title="Übung tauschen">⇄</button>
           <button class="icon-btn" data-edit-ex="${ex.id}">✎</button>
           <button class="icon-btn" data-delete-ex="${ex.id}">🗑</button>
         </div>`
@@ -447,6 +449,13 @@ function drawExercisesEdit(root, exercises, ctx, helpers, editingExercise, prefi
 
   root.querySelectorAll("[data-edit-ex]").forEach((el) =>
     el.addEventListener("click", () => drawExercisesEdit(root, exercises, ctx, helpers, el.dataset.editEx))
+  );
+
+  root.querySelectorAll("[data-swap-ex]").forEach((el) =>
+    el.addEventListener("click", () => {
+      const e = exercises.find((x) => x.id === el.dataset.swapEx);
+      if (e) swapExercise(e, helpers, () => renderExercisesEditView(root, ctx, helpers));
+    })
   );
 
   root.querySelectorAll("[data-delete-ex]").forEach((el) =>

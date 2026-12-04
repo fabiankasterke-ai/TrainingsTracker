@@ -1,3 +1,4 @@
+import { logsSince } from "./exercise-swap.js";
 import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { setActivePlan } from "./data.js";
 import { renderNutritionWidget } from "./nutrition.js";
@@ -84,7 +85,7 @@ export async function renderHomeView(root, params, helpers) {
 
   function draw() {
     const nextDay = computeNextDay(dayList, exList, logList);
-    const pr = computePersonalRecord(exList, logList);
+    const pr = computePersonalRecord(exList, logsSince(exList, logList));
 
     const now = new Date();
     const displayMonth = new Date(now.getFullYear(), now.getMonth() + state.calendarMonthOffset, 1);

@@ -162,21 +162,26 @@ export async function openExerciseDemo(libEx, opts = {}) {
 }
 
 // Bottom-Sheet: Übung aus der Bibliothek auswählen (für manuelle Zuordnung)
-export function openLibraryPicker(title, onSelect) {
+// opts.group: Übungen dieser Muskelgruppe zuerst zeigen; opts.hint: Zeile unter dem Titel
+export function openLibraryPicker(title, onSelect, opts = {}) {
   openSheet(
     `<div class="sheet-head">
        <span class="eyebrow">Übungsbibliothek</span>
        <div class="sheet-title">${escapeHtml(title)}</div>
+       ${opts.hint ? `<div class="lp-hint">${escapeHtml(opts.hint)}</div>` : ""}
      </div>
      <input class="lib-search" id="lp-search" placeholder="Suchen, z. B. Rudern" autocomplete="off" />
      <div class="lp-list" id="lp-list"></div>
      <button type="button" class="btn btn-secondary" id="lp-cancel" style="margin-top:8px;">Abbrechen</button>`,
     (sheet, close) => {
       const list = sheet.querySelector("#lp-list");
+      const item = (e) => `<button type="button" class="sheet-item" data-id="${e.id}"><span class="si-icon">▶</span><span style="flex:1;min-width:0;">${escapeHtml(e.name)}<span class="lp-meta">${escapeHtml(e.group)} · ${escapeHtml(e.equipment)}</span></span></button>`;
       const draw = (q) => {
         const items = searchLibrary(q);
+        const same = opts.group ? items.filter((e) => e.group === opts.group) : [];
+        const rest = opts.group ? items.filter((e) => e.group !== opts.group) : items;
         list.innerHTML = items.length
-          ? items.map((e) => `<button type="button" class="sheet-item" data-id="${e.id}"><span class="si-icon">▶</span><span style="flex:1;min-width:0;">${escapeHtml(e.name)}<span class="lp-meta">${escapeHtml(e.group)}</span></span></button>`).join("")
+          ? (same.length ? `<div class="lp-sec">Gleiche Muskelgruppe: ${escapeHtml(opts.group)}</div>${same.map(item).join("")}${rest.length ? `<div class="lp-sec">Weitere Übungen</div>` : ""}` : "") + rest.map(item).join("")
           : `<p class="muted" style="padding:8px 4px;">Nichts gefunden.</p>`;
         list.querySelectorAll("[data-id]").forEach((b) =>
           b.addEventListener("click", () => {

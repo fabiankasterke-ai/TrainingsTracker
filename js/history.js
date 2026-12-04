@@ -21,10 +21,14 @@ export async function renderExerciseHistoryView(root, ctx, helpers) {
   root.innerHTML = topBar(exerciseName || "Verlauf", "Trainingshistorie", { showBack: true, showLogout: true }) + loadingSpinner();
 
   const { supabase } = helpers;
-  const { data: logs, error } = await supabase
+  // Seit dem letzten Tausch/Anlegen der Übung (ältere Werte gehören zur vorherigen Übung)
+  const { data: exRow } = await supabase.from("exercises").select("id,created_at").eq("id", exerciseId).maybeSingle();
+  let q = supabase
     .from("logs")
     .select("*")
-    .eq("exercise_id", exerciseId)
+    .eq("exercise_id", exerciseId);
+  if (exRow?.created_at) q = q.gte("created_at", new Date(Date.parse(exRow.created_at) - 1000).toISOString());
+  const { data: logs, error } = await q
     .order("workout_date", { ascending: false })
     .order("set_index", { ascending: true })
     .limit(1000);
