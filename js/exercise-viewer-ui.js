@@ -4,14 +4,72 @@ import { escapeHtml, openSheet } from "./ui.js";
 import { createExerciseViewer, MUSCLE_LABELS } from "./mannequin.js";
 import { EXERCISE_LIBRARY, EXERCISE_GROUPS, searchLibrary, setManualLink } from "./exercise-library.js";
 
-let current = null; // { el, viewer }
+let current = null; // { el, viewer, hist }
+
+// Zurück-Geste des Systems (Android-Zurück, Browser-Zurück) schließt die Ansicht
+window.addEventListener("popstate", () => {
+  if (current?.hist) {
+    current.hist = false;
+    closeExerciseDemo();
+  }
+});
 
 export function closeExerciseDemo() {
   if (!current) return;
-  current.viewer?.destroy();
-  current.el.remove();
+  const c = current;
   current = null;
+  c.viewer?.destroy();
+  c.el.remove();
   document.body.classList.remove("demo-open");
+  // eigenen Verlaufseintrag wieder entfernen, damit "Zurück" danach normal funktioniert
+  if (c.hist && history.state?.demo) history.back();
+}
+
+// Nach rechts wischen = zurück. Im 3D-Bereich (dort dreht Wischen die Figur)
+// nur vom linken Rand aus, sonst überall in der Ansicht.
+function enableSwipeBack(overlay, panel, stage, onClose) {
+  let sx = 0, sy = 0, st = 0, dx = 0, mode = null;
+  panel.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) { mode = "off"; return; }
+    const t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; st = Date.now(); dx = 0;
+    const inStage = stage.contains(e.target);
+    const edge = sx - panel.getBoundingClientRect().left < 28;
+    mode = inStage && !edge ? "off" : null;
+    if (inStage && edge) e.stopPropagation(); // Figur nicht drehen
+  }, { passive: true, capture: true });
+  panel.addEventListener("touchmove", (e) => {
+    if (mode === "off" || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const mx = t.clientX - sx, my = t.clientY - sy;
+    if (mode === null) {
+      if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+      mode = mx > 0 && Math.abs(mx) > Math.abs(my) * 1.2 ? "swipe" : "off";
+      if (mode === "swipe") panel.style.transition = "none";
+    }
+    if (mode === "swipe") {
+      e.preventDefault();
+      e.stopPropagation();
+      dx = Math.max(0, mx);
+      panel.style.transform = `translateX(${dx}px)`;
+      overlay.style.backgroundColor = `rgba(0,0,0,${0.7 * Math.max(0.2, 1 - dx / panel.offsetWidth)})`;
+    }
+  }, { passive: false, capture: true });
+  const end = () => {
+    if (mode !== "swipe") { mode = null; return; }
+    mode = null;
+    const fast = dx > 40 && dx / Math.max(1, Date.now() - st) > 0.5;
+    panel.style.transition = "transform 0.2s ease";
+    if (dx > panel.offsetWidth * 0.3 || fast) {
+      panel.style.transform = "translateX(100%)";
+      setTimeout(onClose, 180);
+    } else {
+      panel.style.transform = "";
+      overlay.style.backgroundColor = "";
+    }
+  };
+  panel.addEventListener("touchend", end, { capture: true });
+  panel.addEventListener("touchcancel", end, { capture: true });
 }
 
 // libEx = Bibliothekseintrag. opts.pickLabel + opts.onPick → zusätzlicher Button
@@ -24,12 +82,13 @@ export async function openExerciseDemo(libEx, opts = {}) {
   el.innerHTML = `
     <div class="demo-panel" role="dialog" aria-modal="true" aria-label="Ausführung ${escapeHtml(libEx.name)}">
       <div class="demo-head">
-        <div style="min-width:0;">
+        <button type="button" class="demo-back" data-demo-close aria-label="Zurück zur Übersicht">‹ Zurück</button>
+        <div style="min-width:0;flex:1;">
           <span class="eyebrow">${escapeHtml(libEx.group)} · ${escapeHtml(libEx.equipment)}</span>
           <div class="demo-title">${escapeHtml(libEx.name)}</div>
         </div>
-        <button type="button" class="icon-btn" data-demo-close aria-label="Schließen">✕</button>
       </div>
+      <div class="demo-swipe-hint">Tipp: nach rechts wischen = zurück</div>
       <div class="demo-stage" id="demo-stage">
         <div class="demo-loading">3D-Ansicht lädt …</div>
         <div class="demo-views">
@@ -37,7 +96,7 @@ export async function openExerciseDemo(libEx, opts = {}) {
           <button type="button" data-view="side">Seite</button>
           <button type="button" data-view="back">Hinten</button>
         </div>
-        <div class="demo-hint">Wischen = drehen · zwei Finger = zoomen</div>
+        <div class="demo-hint">Wischen = drehen · 2 Finger = zoomen</div>
         <div class="demo-ctrl">
           <button type="button" data-speed>1×</button>
           <button type="button" data-play aria-label="Pause">❚❚</button>
@@ -56,13 +115,18 @@ export async function openExerciseDemo(libEx, opts = {}) {
     </div>`;
   document.body.appendChild(el);
   document.body.classList.add("demo-open");
-  current = { el, viewer: null };
+  current = { el, viewer: null, hist: false };
   const mine = current;
+  try {
+    history.pushState({ ...(history.state || {}), demo: true }, "");
+    mine.hist = true;
+  } catch {}
 
   el.addEventListener("click", (e) => {
     if (e.target === el) closeExerciseDemo();
   });
-  el.querySelector("[data-demo-close]").addEventListener("click", closeExerciseDemo);
+  el.querySelectorAll("[data-demo-close]").forEach((b) => b.addEventListener("click", closeExerciseDemo));
+  enableSwipeBack(el, el.querySelector(".demo-panel"), el.querySelector("#demo-stage"), closeExerciseDemo);
   el.querySelector("[data-demo-pick]")?.addEventListener("click", () => {
     closeExerciseDemo();
     opts.onPick(libEx);
