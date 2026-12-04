@@ -27,7 +27,7 @@ const hinge = (t, knee = 18) => ({ tilt: t, hip: t + Math.round(knee * 0.6), kne
 
 // Druckbewegung vom Körper weg (Bankdrücken, Brustpresse – im Körper-Koordinatensystem)
 // Unten: Ellbogen ca. 60–70° abgespreizt und leicht hinter der Körperebene, Stange/Griffe an der Brust
-const PRESS_A = { shAbd: 64, shFlex: -24, elbow: 88 };
+const PRESS_A = { shAbd: 62, shFlex: -31, elbow: 86 };
 const PRESS_B = { shAbd: 14, shFlex: 84, elbow: 6 };
 // Fliegende Bewegung (Butterfly)
 const FLY_OPEN = { shAbd: 85, shFlex: 0, elbow: 18 };
@@ -54,7 +54,7 @@ const T = {
   uprightRow: () => stand({ shAbd: 14, shTwist: -90, elbow: 8 }, { shAbd: 84, shTwist: -90, elbow: 112 }, { yaw: 0.4, palm: "back", props: { hands: "bar" } }),
 
   benchPress: (hands = "bar") => supine(PRESS_A, PRESS_B, { palm: "down", props: { hands } }),
-  closeGripBench: () => supine({ shAbd: 26, shFlex: -18, elbow: 98 }, { shAbd: 10, shFlex: 86, elbow: 4 }, { palm: "down", props: { hands: "bar" } }),
+  closeGripBench: () => supine({ shAbd: 22, shFlex: -44, elbow: 110 }, { shAbd: 10, shFlex: 86, elbow: 4 }, { palm: "down", props: { hands: "bar" } }),
   inclinePress: (hands = "bar") => incline(PRESS_A, { ...PRESS_B, shFlex: 118 }, { palm: "down", props: { hands } }),
   chestPress: (inclined = false) =>
     inclined

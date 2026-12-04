@@ -415,7 +415,7 @@ export async function createExerciseViewer(container, exercise) {
   const wantsFixedGrip = !anim.oneArm && (!!anim.grip || FIXED.includes(anim.props?.hands) || anim.barType === "pullup");
   let gripWidth = null;
   const gq = new THREE.Quaternion(), gq2 = new THREE.Quaternion();
-  const gS = [new THREE.Vector3(), new THREE.Vector3()], gH = new THREE.Vector3(), gLat = new THREE.Vector3(), gTmp = new THREE.Vector3();
+  const gS = [new THREE.Vector3(), new THREE.Vector3()], gH = new THREE.Vector3(), gLat = new THREE.Vector3(), gTmp = new THREE.Vector3(), gFwd = new THREE.Vector3();
   function holdGrip() {
     root.getWorldQuaternion(gq);
     gLat.set(1, 0, 0).applyQuaternion(gq); // seitliche Körperachse
@@ -431,23 +431,32 @@ export async function createExerciseViewer(container, exercise) {
         const v = gH.clone().sub(gS[i]);
         // Hand soll seitlich bei ±halber Griffbreite liegen (um die Körpermitte)
         const tx = (s * gripWidth) / 2 - gTmp.copy(gS[i]).sub(mid).dot(gLat);
-        const axis = new THREE.Vector3().crossVectors(v, gLat);
-        if (axis.lengthSq() < 1e-8) break;
-        axis.normalize();
-        const A = v.dot(gLat), Bv = new THREE.Vector3().crossVectors(axis, v).dot(gLat);
-        const R = Math.hypot(A, Bv);
-        if (R < 1e-6) break;
-        const c = Math.max(-1, Math.min(1, tx / R));
-        const base = Math.atan2(Bv, A);
-        const t1 = base + Math.acos(c), t2 = base - Math.acos(c);
-        const norm = (t) => Math.atan2(Math.sin(t), Math.cos(t));
-        const th = Math.abs(norm(t1)) < Math.abs(norm(t2)) ? norm(t1) : norm(t2);
-        if (Math.abs(th) < 1e-4) break;
+        // Bevorzugt um die Vorwärtsachse des Körpers drehen: Abstand der Hand vor dem
+        // Körper (z. B. Stange über der Brust) bleibt so erhalten, der Bewegungsweg stimmt.
+        // Reicht das nicht (Arm zeigt fast nach vorn), um die Achse quer zu Arm und Seite.
+        let th = null, axis = null;
+        for (const ax of [gFwd.set(0, 0, 1).applyQuaternion(gq), new THREE.Vector3().crossVectors(v, gLat)]) {
+          if (ax.lengthSq() < 1e-8) continue;
+          ax.normalize();
+          const vpar = ax.clone().multiplyScalar(v.dot(ax));
+          const vperp = v.clone().sub(vpar);
+          const A = vperp.dot(gLat), Bv = new THREE.Vector3().crossVectors(ax, vperp).dot(gLat);
+          const R = Math.hypot(A, Bv);
+          const need = tx - vpar.dot(gLat);
+          if (R < 1e-6 || Math.abs(need) > R * 0.97) continue;
+          const base = Math.atan2(Bv, A), ac = Math.acos(need / R);
+          const norm = (t) => Math.atan2(Math.sin(t), Math.cos(t));
+          const t1 = norm(base + ac), t2 = norm(base - ac);
+          th = Math.abs(t1) < Math.abs(t2) ? t1 : t2;
+          axis = ax.clone();
+          break;
+        }
+        if (th === null || Math.abs(th) < 1e-4) break;
         // Drehachse ins Elternsystem des Oberarms umrechnen und vorn anmultiplizieren
         a.arm.parent.getWorldQuaternion(gq2);
         axis.applyQuaternion(gq2.invert());
-        gq.setFromAxisAngle(axis, th);
-        a.arm.quaternion.premultiply(gq);
+        gq2.setFromAxisAngle(axis, th);
+        a.arm.quaternion.premultiply(gq2);
       }
     });
   }
@@ -822,6 +831,16 @@ export async function createExerciseViewer(container, exercise) {
       arms[1].hand.getWorldPosition(v1);
       arms[-1].hand.getWorldPosition(v2);
       return v1.distanceTo(v2);
+    },
+    // Für Tests: Abstand der Griffmitte vor dem Oberkörper (m, entlang Körper-Vorwärtsachse ab Schulterhöhe)
+    barFront(t) {
+      applyPose(lerpPose(A, B, t));
+      arms[1].hand.getWorldPosition(v1);
+      arms[-1].hand.getWorldPosition(v2);
+      const m = v1.add(v2).multiplyScalar(0.5);
+      spineTop.getWorldPosition(v2);
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(spineTop.getWorldQuaternion(new THREE.Quaternion()));
+      return m.sub(v2).dot(fwd);
     },
     // Für Tests/Standbilder: feste Bewegungsphase (0 = Start, 0.5 = Endposition)
     seek(phase) {
