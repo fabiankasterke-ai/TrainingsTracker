@@ -40,6 +40,13 @@ const PULL_A = { shAbd: 165, shTwist: 90, elbow: 15 };
 // Ende: Ellbogen nach unten an die Seiten, Stange an der oberen Brust, Oberkörper leicht zurück
 const PULL_B = { shAbd: 30, shFlex: 18, shTwist: 90, elbow: 122, lean: -14 };
 
+// Drückübungen über die Hantelposition (siehe mannequin.js, anim.ik):
+// grip = Abstand der Handmitten [unten, oben] in m; bottom.touch = Griff so weit vor der
+// Schulterlinie (Brust-Aufsetzpunkt), bottom.f = Lage entlang der Querrichtung zur Druckbahn;
+// dir = Druckrichtung ("up" = senkrecht, "fwd" = nach vorn, [vor, hoch] gemischt).
+const IKARMS = { shAbd: 55, shFlex: 10, elbow: 60 };
+const press = (base, ik, o = {}) => ({ ...base, ik, both: { ...base.both, ...IKARMS }, ...o });
+
 const T = {
   lateralRaise: (hands = "db") => stand({ shAbd: 12, elbow: 14, shFlex: 6 }, { shAbd: 86, elbow: 16, shFlex: 8 }, { yaw: 0.3, palm: "in", props: { hands } }),
   lateralRaiseMachine: () => seated({ shAbd: 12, elbow: 85, shFlex: 8 }, { shAbd: 84, elbow: 85, shFlex: 8 }, { yaw: 0.35, props: { base: ["seat"] } }),
@@ -50,21 +57,25 @@ const T = {
     oneArm
       ? seated({ shAbd_l: 85, shFlex_l: 84, elbow_l: 10 }, { shAbd_l: 85, shFlex_l: -6, elbow_l: 10 }, { oneArm: true, yaw: 2.6, pitch: 0.45, palm: "in", props: { hands: "handle", base: ["seat", "front"] } })
       : seated({ shAbd: 85, shFlex: 84, elbow: 10 }, { shAbd: 85, shFlex: -6, elbow: 10 }, { yaw: 2.6, pitch: 0.45, palm: "in", props: { hands: "handle", base: ["seat", "front"] } }),
-  shoulderPress: (hands = "db", base = ["back", "seat"]) => seated(OHP_A, OHP_B, { yaw: 0.5, palm: "fwd", props: { hands, base } }),
+  shoulderPress: (hands = "db", base = ["back", "seat"]) =>
+    press(seated({}, {}), { dir: "up", grip: hands === "db" ? ["auto", 0.4] : hands === "bar" ? [0.6, 0.6] : [0.6, 0.5], bottom: hands === "bar" ? { f: 0.13 } : hands === "db" ? { f: 0.04, ph: 0.18 } : { ph: 0.16 }, top: hands === "bar" ? "shoulder" : "keep", follow: 0.6, elbows: "fwd" }, { yaw: 0.5, palm: "fwd", props: { hands, base } }),
   uprightRow: () => stand({ shAbd: 14, shTwist: -90, elbow: 8 }, { shAbd: 84, shTwist: -90, elbow: 112 }, { yaw: 0.4, palm: "back", props: { hands: "bar" } }),
 
-  benchPress: (hands = "bar") => supine(PRESS_A, PRESS_B, { palm: "down", props: { hands } }),
-  closeGripBench: () => supine({ shAbd: 22, shFlex: -44, elbow: 110 }, { shAbd: 10, shFlex: 86, elbow: 4 }, { palm: "down", props: { hands: "bar" } }),
-  inclinePress: (hands = "bar") => incline(PRESS_A, { ...PRESS_B, shFlex: 118 }, { palm: "down", props: { hands } }),
+  benchPress: (hands = "bar") =>
+    press(supine({}, {}), { dir: "up", grip: hands === "bar" ? ["auto", "auto"] : ["auto", 0.5], bottom: { touch: 0.175, at: 0.1 }, top: "shoulder", topF: 0.05, elbows: "down" }, { palm: "down", eccFirst: true, props: { hands, base: ["back"] } }),
+  closeGripBench: () =>
+    press(supine({}, {}), { dir: "up", grip: [0.44, 0.44], bottom: { touch: 0.175 }, top: "shoulder", topF: 0.1, follow: 0.5, elbows: "down" }, { palm: "down", eccFirst: true, props: { hands: "bar", base: ["back"] } }),
+  inclinePress: (hands = "bar") =>
+    press(incline({}, {}), { dir: "up", grip: hands === "bar" ? [0.72, 0.72] : [0.72, 0.5], bottom: { touch: 0.16 }, top: "keep", follow: 0.75, elbows: "down" }, { palm: "down", eccFirst: true, props: { hands, base: ["back", "seat"] } }),
   chestPress: (inclined = false) =>
     inclined
-      ? incline(PRESS_A, { ...PRESS_B, shFlex: 100 }, { both: { tilt: -24, hip: 66 }, palm: "down", props: { hands: "handle" } })
-      : seated(PRESS_A, PRESS_B, { yaw: 1.1, palm: "down", props: { hands: "handle", base: ["back", "seat"] } }),
+      ? press(incline({}, {}, { both: { tilt: -24, hip: 66 } }), { dir: [1, 0.55], grip: ["auto", 0.5], bottom: { touch: 0.17, f: 0.04 }, top: "keep", follow: 0.6, elbows: "down" }, { palm: "in", props: { hands: "handle", base: ["back", "seat"] } })
+      : press(seated({}, {}), { dir: "fwd", grip: ["auto", 0.5], bottom: { touch: 0.17, f: 0.08 }, top: "keep", follow: 0.6, elbows: "down" }, { yaw: 1.1, palm: "in", props: { hands: "handle", base: ["back", "seat"] } }),
   pecDeck: () => seated(FLY_OPEN, FLY_CLOSED, { yaw: 0.5, pitch: 0.4, palm: "fwd", props: { hands: "handle", base: ["back", "seat"] } }),
   dbFly: () => supine(FLY_OPEN, FLY_CLOSED, { palm: "fwd", props: { hands: "dbN" } }),
   cableCross: () => stand({ ...FLY_OPEN, lean: 18, shFlex: -5 }, { ...FLY_CLOSED, lean: 18, shFlex: 85, shAbd: 70 }, { yaw: 0.5, palm: "fwd", props: { hands: "handle" } }),
-  pushup: () => ({ anchor: "hands", anchorPos: [0.04, 0.0], A: { tilt: 74, shFlex: 76, shAbd: 12, elbow: 2, hip: 0, knee: 0 }, B: { tilt: 86, shFlex: 22, shAbd: 28, elbow: 92, hip: 0, knee: 0 }, yaw: 1.4, flatFeet: false, palm: "fwd", eccFirst: true }),
-  dips: () => ({ anchor: "hands", anchorPos: [1.25, 0.0], A: { lean: 12, shFlex: -8, elbow: 4, knee: 70, hip: 10 }, B: { lean: 22, shFlex: -52, elbow: 95, knee: 70, hip: 10 }, yaw: 1.35, flatFeet: false, palm: "in", eccFirst: true, props: { base: ["bars"] } }),
+  pushup: () => ({ anchor: "hands", anchorPos: [0.04, 0.0], A: { tilt: 74, shFlex: 76, shAbd: 12, elbow: 2, hip: 0, knee: 0 }, B: { tilt: 86, shFlex: -60, shAbd: 30, elbow: 135, hip: 0, knee: 0 }, yaw: 1.4, flatFeet: false, palm: "fwd", eccFirst: true }),
+  dips: () => ({ anchor: "hands", anchorPos: [1.25, 0.0], A: { lean: 12, shFlex: -8, elbow: 4, knee: 70, hip: 10 }, B: { lean: 25, shFlex: -80, elbow: 110, knee: 70, hip: 10 }, yaw: 1.35, flatFeet: false, palm: "in", eccFirst: true, props: { base: ["bars"] } }),
 
   latPulldown: (hands = "cablebar") => seated({ ...PULL_A }, { ...PULL_B, lean: -12 }, { yaw: 0.35, palm: "fwd", props: { hands, base: ["seat"] } }),
   closePulldown: () => seated({ shFlex: 172, elbow: 8 }, { shFlex: 25, elbow: 115, lean: -14 }, { yaw: 1.3, props: { hands: "handle", base: ["seat"] } }),
@@ -369,12 +380,14 @@ export const EXERCISE_LIBRARY = [
 // Griffbreite (Abstand der Handmitten in m) für Stangenübungen – die Hände bleiben
 // während der ganzen Bewegung an dieser Stelle der Stange.
 const GRIP = {
-  "bankdruecken-lh": 0.8, "schraegbank-lh": 0.76, "schraegbank-multipresse": 0.76, "enges-bankdruecken": 0.46,
+  // (Drückübungen bekommen ihre Griffbreite aus anim.ik – senkrechter Unterarm am Aufsetzpunkt)
   "latzug": 0.86, "klimmzuege": 0.72, "lh-rudern": 0.56, "lh-rudern-untergriff": 0.5,
-  "kreuzheben": 0.52, "rdl": 0.52, "schulterdruecken-multipresse": 0.62, "aufrechtes-rudern": 0.42,
+  "kreuzheben": 0.52, "rdl": 0.52, "aufrechtes-rudern": 0.42,
   "bizepscurls-sz": 0.44, "bizepscurls-lh": 0.48, "kabelcurls": 0.46, "trizeps-stange": 0.32,
   "trizeps-ueberkopf-sz": 0.26, "french-press": 0.28, "kniebeuge": 0.7, "squats-multipresse": 0.7,
   "hip-thrust": 0.7, "beinheben-haengend": 0.56,
+  // Hände auf Boden bzw. Barren dürfen nicht rutschen
+  "liegestuetze": 0.5, "dips": 0.5,
   // eine Kurzhantel, mit beiden Händen gehalten
   "ueberzuege": 0.09, "trizeps-ueberkopf-kh": 0.09, "goblet-squat": 0.11,
 };

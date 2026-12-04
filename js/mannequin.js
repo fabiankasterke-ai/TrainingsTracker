@@ -291,7 +291,9 @@ export async function createExerciseViewer(container, exercise) {
   [1, -1].forEach((s) => {
     const S = s > 0 ? "l" : "r";
     const hm = metaBy[`hand_${S}`];
-    const hand = marker(`hand_${S}`, hm.grip);
+    // Griffpunkt: bei Drückübungen liegt die Stange im Handballen direkt über dem
+    // Unterarm (Handgelenk gestapelt), sonst mittig in der geschlossenen Hand
+    const hand = marker(`hand_${S}`, anim.ik ? hm.grip.map((v) => v * 0.5) : hm.grip);
     // Griff-Ausrichtung: Hantelgriff liegt quer in der Hand (entlang der Fingerknöchel)
     hand.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(...hm.knuckleDir));
     arms[s] = {
@@ -420,12 +422,179 @@ export async function createExerciseViewer(container, exercise) {
     for (const p of parts) bone.quaternion.multiply(p);
   }
   const rot = (q, axis, deg) => q.setFromAxisAngle(axis, rad(deg));
+  // ---------- Drückübungen: Arme aus der Hantelposition berechnen ----------
+  // Unten: Unterarm steht in Druckrichtung (frei: senkrecht) direkt unter dem Griff,
+  // Griff liegt am Aufsetzpunkt (Brust) bzw. an der vorgegebenen Stelle.
+  // Oben: Arm fast gestreckt, Griff über der Schulter (oder in Griffhöhe bei Maschinen).
+  // Dazwischen geradlinige Hantelbahn; die Ellbogen bleiben in ihrer Ebene (2-Gelenk-IK).
+  let ikState = null;
+  const PALM = { fwd: [0, 0, 1], back: [0, 0, -1], up: [0, 1, 0], down: [0, -1, 0], in: [-1, 0, 0], out: [1, 0, 0] };
+  function solvePalm(s) {
+    // Unterarm-Drehung, damit die Handfläche in die gewünschte Richtung zeigt (fore2 muss 0 sein)
+    const a = arms[s];
+    const qw = new THREE.Quaternion();
+    const rootQ = root.getWorldQuaternion(new THREE.Quaternion());
+    const key = (s > 0 ? anim.palmL : anim.palmR) || anim.palm || "in";
+    const base = PALM[key] || PALM.in;
+    const d = new THREE.Vector3(key === "in" || key === "out" ? base[0] * s : base[0], base[1], base[2]).applyQuaternion(rootQ);
+    const axis = a.foreAxis.clone().applyQuaternion(a.fore.getWorldQuaternion(qw)).normalize();
+    const pl = a.palmRest.clone().applyQuaternion(a.handBone.getWorldQuaternion(qw));
+    pl.sub(axis.clone().multiplyScalar(pl.dot(axis)));
+    d.sub(axis.clone().multiplyScalar(d.dot(axis)));
+    if (pl.length() > 0.2 && d.length() > 0.2) {
+      pl.normalize();
+      d.normalize();
+      return Math.atan2(axis.dot(new THREE.Vector3().crossVectors(pl, d)), pl.dot(d));
+    }
+    return a.twist || 0;
+  }
+  // Oberarm/Unterarm so drehen, dass Ellbogen bei E und Griff bei H liegt (Weltkoordinaten)
+  function aimArm(s, S, E, H) {
+    const a = arms[s];
+    const pq = a.arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const u = E.clone().sub(S).normalize().applyQuaternion(pq);
+    const d = H.clone().sub(E).normalize().applyQuaternion(pq);
+    const yC = u.clone().negate();
+    let zC = d.clone().sub(u.clone().multiplyScalar(d.dot(u)));
+    if (zC.lengthSq() < 1e-6) zC = new THREE.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(pq);
+    zC.sub(yC.clone().multiplyScalar(zC.dot(yC))).normalize();
+    const xC = new THREE.Vector3().crossVectors(yC, zC).normalize();
+    const m = new THREE.Matrix4().makeBasis(xC, yC, zC);
+    const Q = new THREE.Quaternion().setFromRotationMatrix(m);
+    const S_ = a.S;
+    a.arm.quaternion.copy(Q).multiply(Nq[`arm_${S_}`]);
+    const e = Math.acos(Math.max(-1, Math.min(1, u.dot(d))));
+    setQ(a.fore, NqInv[`arm_${S_}`], new THREE.Quaternion().setFromAxisAngle(AX, -e), Nq[`fore_${S_}`]);
+  }
+  function setupPressIK() {
+    const ik = anim.ik;
+    body.updateMatrixWorld(true);
+    const rq = root.getWorldQuaternion(new THREE.Quaternion());
+    const L = new THREE.Vector3(1, 0, 0).applyQuaternion(rq); // seitlich (links = +)
+    const rootFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(rq);
+    const rootDown = new THREE.Vector3(0, -1, 0).applyQuaternion(rq);
+    const up = new THREE.Vector3(0, 1, 0);
+    // Druckrichtung
+    let P;
+    if (ik.dir === "fwd") P = rootFwd.clone();
+    else if (Array.isArray(ik.dir)) P = rootFwd.clone().multiplyScalar(ik.dir[0]).addScaledVector(up, ik.dir[1]);
+    else P = up.clone();
+    P.sub(L.clone().multiplyScalar(P.dot(L))).normalize();
+    const F = new THREE.Vector3().crossVectors(L, P).normalize();
+    const pref = ik.elbows === "fwd" ? rootFwd : rootDown;
+    const Sh = {}, out = { sides: {} };
+    [1, -1].forEach((k) => (Sh[k] = arms[k].arm.getWorldPosition(new THREE.Vector3())));
+    const mid = Sh[1].clone().add(Sh[-1]).multiplyScalar(0.5);
+    const Lu = Sh[1].distanceTo(arms[1].fore.getWorldPosition(new THREE.Vector3()));
+    const Lf = arms[1].fore.getWorldPosition(new THREE.Vector3()).distanceTo(arms[1].hand.getWorldPosition(new THREE.Vector3()));
+    const [gB, gT] = Array.isArray(ik.grip) ? ik.grip : [ik.grip, ik.grip];
+    const toLocal = (v) => root.worldToLocal(v.clone());
+    function toLocalDir(v) {
+      return v.clone().applyQuaternion(rq.clone().invert());
+    }
+    // Griff bei Höhe p (entlang P) mit Unterarm entlang P: Lage entlang F lösen
+    const solveAt = (k, x, p) => {
+      const w = mid.clone().addScaledVector(L, x).addScaledVector(P, p).addScaledVector(P, -Lf).sub(Sh[k]);
+      const b = w.dot(F), disc = b * b - w.lengthSq() + Lu * Lu;
+      if (disc < 0) return null;
+      const r = Math.sqrt(disc);
+      const cands = [-b + r, -b - r].map((f) => {
+        const E = Sh[k].clone().add(w).addScaledVector(F, f);
+        return { f, E, H: E.clone().addScaledVector(P, Lf) };
+      });
+      cands.sort((c1, c2) => c2.E.clone().sub(Sh[k]).dot(pref) - c1.E.clone().sub(Sh[k]).dot(pref));
+      return cands[0];
+    };
+    const autoGrip = gB === "auto";
+    [1, -1].forEach((k) => {
+      let best = null;
+      const xs = autoGrip ? Array.from({ length: 131 }, (_, i) => k * (0.12 + i * 0.002)) : [(k * gB) / 2];
+      for (const x of xs) {
+        for (let p = -0.7; p <= 0.9; p += 0.003) {
+          const c = solveAt(k, x, p);
+          if (!c) continue;
+          const rel = c.H.clone().sub(mid);
+          let err = 0;
+          if (ik.bottom.touch !== undefined) err += Math.abs(rel.dot(rootFwd) - ik.bottom.touch);
+          if (ik.bottom.f !== undefined) err += Math.abs(rel.dot(F) - ik.bottom.f);
+          if (ik.bottom.at !== undefined) err += Math.abs(rel.dot(rootDown) - ik.bottom.at);
+          if (ik.bottom.ph !== undefined) err += Math.abs(rel.dot(P) - ik.bottom.ph);
+          if (!best || err < best.err) best = { ...c, err, x };
+        }
+      }
+      // Oben: fast gestreckter Arm, Griff über der Schulter bzw. in gleicher Höhe (Maschine)
+      const R = Lu + Lf - (ik.margin ?? 0.012);
+      const xt = gT === "auto" || gT === undefined ? best.x : (k * gT) / 2;
+      const base = mid.clone().addScaledVector(L, xt);
+      const fT = ik.top === "keep" ? best.H.clone().sub(mid).dot(F) : Sh[k].clone().sub(mid).dot(F) + (ik.topF || 0) * Math.sign(F.dot(pref) || 1);
+      base.addScaledVector(F, fT);
+      const w = base.clone().sub(Sh[k]);
+      const b = w.dot(P), disc = Math.max(0, b * b - w.lengthSq() + R * R);
+      const Ht = base.clone().addScaledVector(P, -b + Math.sqrt(disc));
+      out.sides[k] = { Hb: toLocal(best.H), Eb: toLocal(best.E), Ht: toLocal(Ht) };
+    });
+    out.Lu = Lu;
+    out.Lf = Lf;
+    out.P = toLocalDir(P);
+    return out;
+  }
+  function applyPressIK(t) {
+    const tt = Math.max(0, Math.min(1, t));
+    [1, -1].forEach((k) => {
+      const sd = ikState.sides[k];
+      const S = arms[k].arm.getWorldPosition(new THREE.Vector3());
+      let H = root.localToWorld(sd.Hb.clone().lerp(sd.Ht, tt));
+      const Eb = root.localToWorld(sd.Eb.clone());
+      // optional: Bahn ein Stück zur Linie mit senkrechtem Unterarm hin biegen
+      const follow = (anim.ik.follow || 0) * (1 - tt);
+      if (follow > 0) {
+        const rqw = root.getWorldQuaternion(new THREE.Quaternion());
+        const Pw = ikState.P.clone().applyQuaternion(rqw);
+        const Lw = new THREE.Vector3(1, 0, 0).applyQuaternion(rqw);
+        const Fw = new THREE.Vector3().crossVectors(Lw, Pw).normalize();
+        const prefW = (anim.ik.elbows === "fwd" ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, -1, 0)).applyQuaternion(rqw);
+        const { Lu, Lf } = ikState;
+        const w = H.clone().addScaledVector(Pw, -Lf).sub(S);
+        const fNow = 0;
+        const b = w.dot(Fw), disc = b * b - w.lengthSq() + Lu * Lu;
+        if (disc >= 0) {
+          const r = Math.sqrt(disc);
+          const fs = [-b + r, -b - r].map((f) => ({ f, sc: w.clone().addScaledVector(Fw, f).dot(prefW) }));
+          fs.sort((x1, x2) => x2.sc - x1.sc);
+          H = H.addScaledVector(Fw, fs[0].f * follow + fNow);
+        }
+      }
+      // 2-Gelenk-IK, Ellbogen in Richtung der Startstellung
+      const { Lu, Lf } = ikState;
+      const SH = H.clone().sub(S);
+      const D = Math.min(SH.length(), Lu + Lf - 1e-4);
+      const uu = SH.normalize();
+      const aa = (Lu * Lu - Lf * Lf + D * D) / (2 * D);
+      const hh = Math.sqrt(Math.max(0, Lu * Lu - aa * aa));
+      // Ellbogen so legen, dass der Unterarm möglichst genau in Druckrichtung steht
+      // (bei freien Gewichten: senkrecht unter dem Griff); Startstellung als Rückfall
+      const Pw = ikState.P.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion())).negate();
+      let pole = Pw.sub(uu.clone().multiplyScalar(Pw.dot(uu)));
+      if (pole.lengthSq() < 1e-6) pole = Eb.clone().sub(S).sub(uu.clone().multiplyScalar(Eb.clone().sub(S).dot(uu)));
+      pole.normalize();
+      const E = S.clone().addScaledVector(uu, aa).addScaledVector(pole, hh);
+      const Hc = S.clone().addScaledVector(uu, D);
+      aimArm(k, S, E, Hc);
+      arms[k].fore2.quaternion.identity();
+    });
+    body.updateMatrixWorld(true);
+    [1, -1].forEach((k) => {
+      arms[k].twist = solvePalm(k);
+      arms[k].fore2.quaternion.setFromAxisAngle(arms[k].foreAxis, arms[k].twist);
+    });
+    body.updateMatrixWorld(true);
+  }
   const movingPads = []; // Schlitten/Fußplatten, die sich mit dem Körper bewegen
   // Fester Griff: Bei Stangen (Lang-/SZ-Hantel, Kabelstange, Klimmzugstange) und einer
   // beidhändig gehaltenen Kurzhantel bleibt der Abstand der Hände konstant – die Hände
   // rutschen nicht über die Stange. Wird nach der Startpose gemessen.
   const FIXED = ["bar", "sz", "cablebar"];
-  const wantsFixedGrip = !anim.oneArm && (!!anim.grip || FIXED.includes(anim.props?.hands) || anim.barType === "pullup");
+  const wantsFixedGrip = !anim.ik && !anim.oneArm && (!!anim.grip || FIXED.includes(anim.props?.hands) || anim.barType === "pullup");
   let gripWidth = null;
   const gq = new THREE.Quaternion(), gq2 = new THREE.Quaternion();
   const gS = [new THREE.Vector3(), new THREE.Vector3()], gH = new THREE.Vector3(), gLat = new THREE.Vector3(), gTmp = new THREE.Vector3(), gFwd = new THREE.Vector3();
@@ -500,8 +669,8 @@ export async function createExerciseViewer(container, exercise) {
       setQ(a.handBone, NqInv[`fore_${S}`], Nq[`hand_${S}`]);
       // Finger: greifen, wenn die Hand etwas hält, sonst locker gebeugt
       const grips = gripping && !(anim.oneArm && s === -1);
-      a.fingA.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? 62 : 14));
-      a.fingB.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? 78 : 18));
+      a.fingA.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? (anim.ik ? 78 : 62) : 14));
+      a.fingB.quaternion.setFromAxisAngle(a.curlAxis, rad(grips ? (anim.ik ? 88 : 78) : 18));
       const l = legs[s];
       const hip = poseValue(p, "hip", s);
       const knee = poseValue(p, "knee", s);
@@ -531,6 +700,7 @@ export async function createExerciseViewer(container, exercise) {
       body.updateMatrixWorld(true);
     }
 
+    if (ikState) applyPressIK(p._t ?? 0);
     for (const mp of movingPads) mp();
     if (db1) {
       // Handflächen umfassen die obere Scheibe, die Hantel hängt senkrecht darunter
@@ -550,6 +720,10 @@ export async function createExerciseViewer(container, exercise) {
   // ---------- Polster/Bank (einmalig aus Pose A berechnet) ----------
   const A = Object.assign({}, anim.both || {}, anim.A);
   const B = Object.assign({}, anim.both || {}, anim.B);
+  if (anim.ik) {
+    A._t = 0; // Bewegungsphase für die Drück-IK
+    B._t = 1;
+  }
   applyPose(lerpPose(A, B, 0));
   // Handflächen in die gewünschte Richtung drehen (Griffart), bezogen aufs Becken
   {
@@ -572,6 +746,10 @@ export async function createExerciseViewer(container, exercise) {
       }
     });
     applyPose(lerpPose(A, B, 0));
+    if (anim.ik) {
+      ikState = setupPressIK();
+      applyPose(lerpPose(A, B, 0));
+    }
     if (wantsFixedGrip) {
       // Griffbreite aus der Startpose übernehmen (Abstand entlang der Körperquerachse)
       arms[1].hand.getWorldPosition(v1);
@@ -815,11 +993,12 @@ export async function createExerciseViewer(container, exercise) {
     if (ph < a + h1 + b) return 1 - ease((ph - a - h1) / b);
     return 0;
   }
+  let fixedT = null; // nur für Tests: feste Zwischenphase
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (playing) clock += dt * speed;
-    const t = tempo((clock % dur) / dur);
+    const t = fixedT ?? tempo((clock % dur) / dur);
     applyPose(lerpPose(A, B, t));
     paint(0.5 + 0.5 * Math.sin(now / 260));
     if (!drag) yaw += (yawTarget - yaw) * 0.08;
@@ -852,6 +1031,23 @@ export async function createExerciseViewer(container, exercise) {
       arms[-1].hand.getWorldPosition(v2);
       return v1.distanceTo(v2);
     },
+    // Für Tests: Winkel Unterarm zur Senkrechten (Grad, je Seite) und Ellbogenwinkel in Phase t
+    forearm(t) {
+      applyPose(lerpPose(A, B, t));
+      return [1, -1].map((k) => {
+        const e = arms[k].fore.getWorldPosition(new THREE.Vector3());
+        const h = arms[k].hand.getWorldPosition(new THREE.Vector3());
+        const sh = arms[k].arm.getWorldPosition(new THREE.Vector3());
+        const d = h.clone().sub(e).normalize();
+        const u = e.clone().sub(sh).normalize();
+        const rq = root.getWorldQuaternion(new THREE.Quaternion());
+        const P = ikState ? ikState.P.clone().applyQuaternion(rq) : new THREE.Vector3(0, 1, 0);
+        const L = new THREE.Vector3(1, 0, 0).applyQuaternion(rq);
+        const Fv = new THREE.Vector3().crossVectors(L, P).normalize();
+        const deg = (x) => Math.round((x * 180) / Math.PI);
+        return { shY: +sh.y.toFixed(3), tilt: deg(Math.acos(Math.min(1, Math.abs(d.dot(P))))), side: deg(Math.atan2(d.dot(Fv), d.dot(P))), front: deg(Math.atan2(d.dot(L) * k, d.dot(P))), elbow: 180 - deg(Math.acos(Math.max(-1, Math.min(1, u.dot(d))))) };
+      });
+    },
     // Für Tests: Abstand der Griffmitte vor dem Oberkörper (m, entlang Körper-Vorwärtsachse ab Schulterhöhe)
     barFront(t) {
       applyPose(lerpPose(A, B, t));
@@ -866,6 +1062,10 @@ export async function createExerciseViewer(container, exercise) {
       return [d.dot(fwd), d.dot(up)];
     },
     // Für Tests/Standbilder: feste Bewegungsphase (0 = Start, 0.5 = Endposition)
+    poseAt(t) {
+      playing = false;
+      fixedT = t;
+    },
     seek(phase) {
       playing = false;
       // 0 = Startpose, 0.5 = Endpose (unabhängig vom Tempo-Profil)
