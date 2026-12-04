@@ -407,6 +407,7 @@ export async function createExerciseViewer(container, exercise) {
     for (const p of parts) bone.quaternion.multiply(p);
   }
   const rot = (q, axis, deg) => q.setFromAxisAngle(axis, rad(deg));
+  const movingPads = []; // Schlitten/Fußplatten, die sich mit dem Körper bewegen
   function applyPose(p) {
     rot(root.quaternion, AX, p.tilt);
     rot(boneBy.spineA.quaternion, AX, p.lean * 0.4);
@@ -464,6 +465,7 @@ export async function createExerciseViewer(container, exercise) {
       body.updateMatrixWorld(true);
     }
 
+    for (const mp of movingPads) mp();
     if (bar) {
       arms[1].hand.getWorldPosition(v1);
       arms[-1].hand.getWorldPosition(v2);
@@ -499,15 +501,38 @@ export async function createExerciseViewer(container, exercise) {
     applyPose(lerpPose(A, B, 0));
   }
   const padObjs = [];
-  function pad(fromObj, toObj, normalRef, normalLocal, offset, width, thick, extra = 0.08) {
+  function pad(fromObj, toObj, normalRef, normalLocal, offset, width, thick, extra = 0.08, moving = false) {
+    if (moving) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), padMat);
+      scene.add(m);
+      padObjs.push(m);
+      const pA = new THREE.Vector3(), pB = new THREE.Vector3();
+      const place = () => {
+        fromObj.getWorldPosition(pA);
+        toObj.getWorldPosition(pB);
+        const yAxis = pB.clone().sub(pA);
+        const len = yAxis.length() + extra * 2;
+        yAxis.normalize();
+        const n = new THREE.Vector3(...normalLocal).transformDirection(normalRef.matrixWorld);
+        n.sub(yAxis.clone().multiplyScalar(n.dot(yAxis))).normalize();
+        const xAxis = new THREE.Vector3().crossVectors(yAxis, n);
+        m.matrix.makeBasis(xAxis, yAxis, n);
+        m.quaternion.setFromRotationMatrix(m.matrix);
+        m.scale.set(width, len, thick);
+        m.position.copy(pA).add(pB).multiplyScalar(0.5).add(n.clone().multiplyScalar(offset + thick / 2));
+      };
+      movingPads.push(place);
+      place();
+      return;
+    }
     const pA = new THREE.Vector3();
     const pB = new THREE.Vector3();
-    fromObj.getWorldPosition(pA);
-    toObj.getWorldPosition(pB);
+    if (fromObj.isVector3) pA.copy(fromObj); else fromObj.getWorldPosition(pA);
+    if (toObj.isVector3) pB.copy(toObj); else toObj.getWorldPosition(pB);
     const yAxis = pB.clone().sub(pA);
     const len = yAxis.length() + extra * 2;
     yAxis.normalize();
-    const n = new THREE.Vector3(...normalLocal).transformDirection(normalRef.matrixWorld);
+    const n = normalRef ? new THREE.Vector3(...normalLocal).transformDirection(normalRef.matrixWorld) : new THREE.Vector3(...normalLocal);
     n.sub(yAxis.clone().multiplyScalar(n.dot(yAxis))).normalize();
     const xAxis = new THREE.Vector3().crossVectors(yAxis, n);
     const m = new THREE.Mesh(new THREE.BoxGeometry(width, len, thick), padMat);
@@ -526,6 +551,8 @@ export async function createExerciseViewer(container, exercise) {
     }
   }
   for (const b of anim.props?.base || []) {
+    if (b === "sled") pad(root, spineTop, spine, [0, 0, -1], 0.07, 0.42, 0.07, 0.14, true);
+    if (b === "footPlate") pad(legs[1].ankle, legs[-1].ankle, legs[1].ankle, [0, -1, 0], 0.06, 0.42, 0.04, 0.12, true);
     if (b === "back") pad(root, spineTop, spine, [0, 0, -1], 0.07, 0.36, 0.07);
     if (b === "front") pad(root, spineTop, spine, [0, 0, 1], 0.07, 0.36, 0.07);
     if (b === "seat") pad(root, legs[1].knee, legs[1].hip, [0, 0, -1], 0.06, 0.4, 0.07, 0.02);
@@ -539,6 +566,33 @@ export async function createExerciseViewer(container, exercise) {
       post.position.set(0, (root.position.y - 0.15) / 2, root.position.z);
       scene.add(post);
       padObjs.push(post);
+    }
+    if (b === "armPad") {
+      // Armpolster (Scott-/Bizepsmaschine) unter beiden Oberarmen
+      const sh = new THREE.Vector3(), el = new THREE.Vector3();
+      [1, -1].forEach((k) => {
+        sh.add(arms[k].arm.getWorldPosition(v1).multiplyScalar(0.5));
+        el.add(arms[k].fore.getWorldPosition(v1).multiplyScalar(0.5));
+      });
+      pad(sh.clone().lerp(el, 0.25), el, null, [0, -1, 0], 0.05, 0.5, 0.06, 0.06);
+    }
+    if (b === "sideBench") {
+      // Flachbank unter rechtem Knie und rechter Hand (einarmiges Rudern, Kickbacks)
+      const kn = legs[-1].knee.getWorldPosition(new THREE.Vector3());
+      const hd = arms[-1].hand.getWorldPosition(new THREE.Vector3());
+      const an = legs[-1].ankle.getWorldPosition(new THREE.Vector3());
+      const top = Math.max(0.2, Math.min(kn.y - 0.06, an.y - 0.05, hd.y - 0.03));
+      const z0 = Math.min(kn.z, hd.z, an.z) - 0.12, z1 = Math.max(kn.z, hd.z, an.z) + 0.12;
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, z1 - z0), padMat);
+      bench.position.set((kn.x + hd.x) / 2, top - 0.035, (z0 + z1) / 2);
+      scene.add(bench);
+      padObjs.push(bench);
+      [z0 + 0.08, z1 - 0.08].forEach((z) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, top - 0.07, 0.06), steel);
+        post.position.set(bench.position.x, (top - 0.07) / 2, z);
+        scene.add(post);
+        padObjs.push(post);
+      });
     }
     if (b === "shoulderBench") {
       // Bank unter dem oberen Rücken (Hip Thrust) – Position aus der Endpose
