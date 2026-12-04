@@ -408,6 +408,49 @@ export async function createExerciseViewer(container, exercise) {
   }
   const rot = (q, axis, deg) => q.setFromAxisAngle(axis, rad(deg));
   const movingPads = []; // Schlitten/Fußplatten, die sich mit dem Körper bewegen
+  // Fester Griff: Bei Stangen (Lang-/SZ-Hantel, Kabelstange, Klimmzugstange) und einer
+  // beidhändig gehaltenen Kurzhantel bleibt der Abstand der Hände konstant – die Hände
+  // rutschen nicht über die Stange. Wird nach der Startpose gemessen.
+  const FIXED = ["bar", "sz", "cablebar"];
+  const wantsFixedGrip = !anim.oneArm && (!!anim.grip || FIXED.includes(anim.props?.hands) || anim.barType === "pullup");
+  let gripWidth = null;
+  const gq = new THREE.Quaternion(), gq2 = new THREE.Quaternion();
+  const gS = [new THREE.Vector3(), new THREE.Vector3()], gH = new THREE.Vector3(), gLat = new THREE.Vector3(), gTmp = new THREE.Vector3();
+  function holdGrip() {
+    root.getWorldQuaternion(gq);
+    gLat.set(1, 0, 0).applyQuaternion(gq); // seitliche Körperachse
+    arms[1].arm.getWorldPosition(gS[0]);
+    arms[-1].arm.getWorldPosition(gS[1]);
+    const mid = gS[0].clone().add(gS[1]).multiplyScalar(0.5);
+    [1, -1].forEach((s, i) => {
+      const a = arms[s];
+      for (let it = 0; it < 2; it++) {
+        body.updateMatrixWorld(true);
+        a.arm.getWorldPosition(gS[i]);
+        a.hand.getWorldPosition(gH);
+        const v = gH.clone().sub(gS[i]);
+        // Hand soll seitlich bei ±halber Griffbreite liegen (um die Körpermitte)
+        const tx = (s * gripWidth) / 2 - gTmp.copy(gS[i]).sub(mid).dot(gLat);
+        const axis = new THREE.Vector3().crossVectors(v, gLat);
+        if (axis.lengthSq() < 1e-8) break;
+        axis.normalize();
+        const A = v.dot(gLat), Bv = new THREE.Vector3().crossVectors(axis, v).dot(gLat);
+        const R = Math.hypot(A, Bv);
+        if (R < 1e-6) break;
+        const c = Math.max(-1, Math.min(1, tx / R));
+        const base = Math.atan2(Bv, A);
+        const t1 = base + Math.acos(c), t2 = base - Math.acos(c);
+        const norm = (t) => Math.atan2(Math.sin(t), Math.cos(t));
+        const th = Math.abs(norm(t1)) < Math.abs(norm(t2)) ? norm(t1) : norm(t2);
+        if (Math.abs(th) < 1e-4) break;
+        // Drehachse ins Elternsystem des Oberarms umrechnen und vorn anmultiplizieren
+        a.arm.parent.getWorldQuaternion(gq2);
+        axis.applyQuaternion(gq2.invert());
+        gq.setFromAxisAngle(axis, th);
+        a.arm.quaternion.premultiply(gq);
+      }
+    });
+  }
   function applyPose(p) {
     rot(root.quaternion, AX, p.tilt);
     rot(boneBy.spineA.quaternion, AX, p.lean * 0.4);
@@ -445,6 +488,7 @@ export async function createExerciseViewer(container, exercise) {
       const ankle = (anim.flatFeet === false ? -6 : -(p.tilt - hip + knee)) + poseValue(p, "heel", s);
       setQ(l.ankle, NqInv[`shin_${S}`], rot(qa, AX, ankle));
     });
+    if (gripWidth !== null) holdGrip();
     root.position.set(rootPos[0], rootPos[1] + (p.dy || 0), rootPos[2]);
     body.updateMatrixWorld(true);
 
@@ -499,6 +543,16 @@ export async function createExerciseViewer(container, exercise) {
       }
     });
     applyPose(lerpPose(A, B, 0));
+    if (wantsFixedGrip) {
+      // Griffbreite aus der Startpose übernehmen (Abstand entlang der Körperquerachse)
+      arms[1].hand.getWorldPosition(v1);
+      arms[-1].hand.getWorldPosition(v2);
+      const lat = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+      const measured = v1.sub(v2).dot(lat);
+      // feste Griffbreite der Übung (Abstand der Handmitten), sonst aus der Startpose
+      gripWidth = anim.grip ? Math.sign(measured || 1) * anim.grip : measured;
+      applyPose(lerpPose(A, B, 0));
+    }
   }
   const padObjs = [];
   function pad(fromObj, toObj, normalRef, normalLocal, offset, width, thick, extra = 0.08, moving = false) {
@@ -761,6 +815,13 @@ export async function createExerciseViewer(container, exercise) {
     togglePlay() {
       playing = !playing;
       return playing;
+    },
+    // Für Tests: Handabstand (m) in Bewegungsphase t (0 = Start, 1 = Ende)
+    handGap(t) {
+      applyPose(lerpPose(A, B, t));
+      arms[1].hand.getWorldPosition(v1);
+      arms[-1].hand.getWorldPosition(v2);
+      return v1.distanceTo(v2);
     },
     // Für Tests/Standbilder: feste Bewegungsphase (0 = Start, 0.5 = Endposition)
     seek(phase) {

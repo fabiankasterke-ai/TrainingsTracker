@@ -366,6 +366,20 @@ export const EXERCISE_LIBRARY = [
     T.plank(), D(3, "30-60 Sek.", 45), ["unterarmstütz", "planks"]),
 ];
 
+// Griffbreite (Abstand der Handmitten in m) für Stangenübungen – die Hände bleiben
+// während der ganzen Bewegung an dieser Stelle der Stange.
+const GRIP = {
+  "bankdruecken-lh": 0.8, "schraegbank-lh": 0.76, "schraegbank-multipresse": 0.76, "enges-bankdruecken": 0.46,
+  "latzug": 0.86, "klimmzuege": 0.72, "lh-rudern": 0.56, "lh-rudern-untergriff": 0.5,
+  "kreuzheben": 0.52, "rdl": 0.52, "schulterdruecken-multipresse": 0.62, "aufrechtes-rudern": 0.42,
+  "bizepscurls-sz": 0.44, "bizepscurls-lh": 0.48, "kabelcurls": 0.46, "trizeps-stange": 0.32,
+  "trizeps-ueberkopf-sz": 0.26, "french-press": 0.28, "kniebeuge": 0.7, "squats-multipresse": 0.7,
+  "hip-thrust": 0.7, "beinheben-haengend": 0.56,
+  // eine Kurzhantel, mit beiden Händen gehalten
+  "ueberzuege": 0.12, "trizeps-ueberkopf-kh": 0.12, "goblet-squat": 0.15,
+};
+for (const e of EXERCISE_LIBRARY) if (GRIP[e.id]) e.anim = { ...e.anim, grip: GRIP[e.id] };
+
 // ---------------------------------------------------------------------------
 // Zuordnung freier Übungsnamen → Bibliothekseintrag
 // ---------------------------------------------------------------------------
