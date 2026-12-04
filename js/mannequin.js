@@ -371,6 +371,19 @@ export async function createExerciseViewer(container, exercise) {
       arms[s].hand.add(g);
     });
   }
+  // Eine Kurzhantel, mit beiden Händen gehalten (Goblet Squat, Überzüge, Trizeps Überkopf):
+  // Handflächen liegen unter der oberen Scheibe, die Hantel hängt senkrecht nach unten.
+  let db1 = null;
+  if (hands === "db1") {
+    db1 = new THREE.Group();
+    db1.add(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 20), steel));
+    [-1, 1].forEach((k) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.05, 24), plateMat);
+      p.position.y = k * 0.115;
+      db1.add(p);
+    });
+    scene.add(db1);
+  }
   let bar = null;
   if (hands === "bar" || hands === "sz" || hands === "rope" || hands === "cablebar") {
     bar = new THREE.Group();
@@ -519,6 +532,13 @@ export async function createExerciseViewer(container, exercise) {
     }
 
     for (const mp of movingPads) mp();
+    if (db1) {
+      // Handflächen umfassen die obere Scheibe, die Hantel hängt senkrecht darunter
+      arms[1].hand.getWorldPosition(v1);
+      arms[-1].hand.getWorldPosition(v2);
+      db1.position.addVectors(v1, v2).multiplyScalar(0.5);
+      db1.position.y -= 0.075;
+    }
     if (bar) {
       arms[1].hand.getWorldPosition(v1);
       arms[-1].hand.getWorldPosition(v2);
@@ -839,8 +859,11 @@ export async function createExerciseViewer(container, exercise) {
       arms[-1].hand.getWorldPosition(v2);
       const m = v1.add(v2).multiplyScalar(0.5);
       spineTop.getWorldPosition(v2);
-      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(spineTop.getWorldQuaternion(new THREE.Quaternion()));
-      return m.sub(v2).dot(fwd);
+      const rq = root.getWorldQuaternion(new THREE.Quaternion());
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(rq);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(rq);
+      const d = m.sub(v2);
+      return [d.dot(fwd), d.dot(up)];
     },
     // Für Tests/Standbilder: feste Bewegungsphase (0 = Start, 0.5 = Endposition)
     seek(phase) {

@@ -78,7 +78,7 @@ const T = {
     { oneArm: true, yaw: 1.2, palm: "in", props: { hands: "db", base: ["sideBench"] } }
   ),
   standingRow: () => stand({ lean: 14, knee: 20, hip: 12, shFlex: 84, elbow: 4 }, { lean: 4, knee: 20, hip: 12, shFlex: -16, elbow: 100 }, { yaw: 1.45, props: { hands: "handle" } }),
-  pullover: () => supine({ shFlex: 172, shAbd: 10, elbow: 14 }, { shFlex: 78, shAbd: 10, elbow: 14 }, { props: { hands: "dbN" } }),
+  pullover: () => supine({ shFlex: 172, shAbd: 10, elbow: 14 }, { shFlex: 78, shAbd: 10, elbow: 14 }, { palm: "in", props: { hands: "db1" } }),
   hyperext: () => ({ root: [0, 1.12, 0], both: { knee: 4, shFlex: 25, shAbd: 25, elbow: 130 }, A: { tilt: 120, hip: 72, lean: 8 }, B: { tilt: 48, hip: 0, lean: -2 }, yaw: 1.45, flatFeet: false, props: { base: ["thighFront"] } }),
   deadlift: () => ({ palm: "back", ...stand({ tilt: 52, hip: 108, knee: 84, lean: 4, shFlex: 56, elbow: 2, hipAbd: 6 }, { tilt: 0, hip: 2, knee: 3, lean: 0, shFlex: 0, elbow: 2, hipAbd: 6 }, { yaw: 1.3, dur: 3.2, props: { hands: "bar" } }) }),
   rdl: () => stand({ ...hinge(0, 10), shFlex: 0, elbow: 2 }, { ...hinge(72, 20), lean: 4, shFlex: 76, elbow: 2 }, { yaw: 1.45, dur: 3.2, palm: "back", eccFirst: true, props: { hands: "bar" } }),
@@ -99,7 +99,7 @@ const T = {
   // Oberschenkel bis etwa parallel, Knie über den Fußspitzen
   squat: (opts = {}) => stand({ tilt: 2, hip: 4, knee: 6, hipAbd: opts.wide ? 16 : 9 }, { tilt: opts.lean ?? 38, lean: 4, hip: (opts.lean ?? 38) + 88, knee: 88 + (opts.shin ?? 34), hipAbd: opts.wide ? 24 : 14 }, {
     yaw: 1.0, dur: 3.2, eccFirst: true, palm: opts.palm || "fwd",
-    both: opts.arms || { shAbd: 70, shTwist: 90, elbow: 128, shFlex: -16 },
+    both: opts.arms || { shAbd: 80, shTwist: 180, elbow: 150, shFlex: -15 },
     props: { hands: "hands" in opts ? opts.hands : "bar", base: opts.base },
   }),
   // Hacksquat: Rücken liegt am Schlitten an und gleitet schräg nach unten-hinten (Hüfte bewegt sich entlang der Lehne)
@@ -280,7 +280,7 @@ export const EXERCISE_LIBRARY = [
     T.overheadExt("sz"), D(3, "12-15", 60), ["trizeps drücken sz überkopf", "trizepsdrücken überkopf sz-stange", "trizepsdrücken überkopf", "trizeps überkopf"]),
   ex("trizeps-ueberkopf-kh", "Trizepsdrücken Überkopf (Kurzhantel)", "Trizeps", "Kurzhantel", ["triceps"], [],
     ["Hantel mit beiden Händen hinter dem Kopf", "Ellbogen zeigen nach oben", "Strecken ohne Schwung"],
-    T.overheadExt("dbN"), D(3, "12", 60), ["french press kurzhantel"]),
+    T.overheadExt("db1"), D(3, "12", 60), ["french press kurzhantel"]),
   ex("trizeps-seil", "Trizepsdrücken am Kabel (Seil)", "Trizeps", "Kabelzug", ["triceps"], [],
     ["Ellbogen seitlich am Körper fixieren", "Seil nach unten drücken und unten auseinanderziehen", "Langsam zurück bis ca. 90°"],
     T.pushdown("rope"), D(3, "12", 60), ["trizeps seil kabelturm", "trizeps seil", "pushdown seil", "trizepsdrücken seil"]),
@@ -306,7 +306,7 @@ export const EXERCISE_LIBRARY = [
     T.squat({ lean: 22 }), D(3, "15", 90), ["squats multipresse", "kniebeugen multipresse", "multipresse squats"]),
   ex("goblet-squat", "Goblet Squat", "Beine", "Kurzhantel", ["quads", "glutes"], ["abs"],
     ["Hantel senkrecht vor der Brust halten", "Tief beugen, Ellbogen zwischen die Knie", "Oberkörper aufrecht lassen"],
-    T.squat({ lean: 18, hands: "dbN", palm: "in", arms: { shFlex: 25, shAbd: 18, elbow: 145 } }), D(3, "10-12", 60), ["goblet squats"]),
+    T.squat({ lean: 18, hands: "db1", palm: "in", arms: { shFlex: 25, shAbd: 18, elbow: 145 } }), D(3, "10-12", 60), ["goblet squats"]),
   ex("belt-squat", "Belt Squat (Maschine)", "Beine", "Maschine", ["quads", "glutes"], ["adductors"],
     ["Breiter Stand, Fußspitzen leicht nach außen", "Oberkörper aufrecht, Griffe nur zur Stabilität", "Tief in die Hocke, über die ganze Sohle hochdrücken"],
     T.squat({ wide: true, lean: 14, hands: null, palm: "in", arms: { shFlex: 35, elbow: 60, shAbd: 10 } }), D(3, "10", 90), ["belt squat maschine breiter stand", "belt squat", "belt squat maschine"]),
@@ -376,7 +376,7 @@ const GRIP = {
   "trizeps-ueberkopf-sz": 0.26, "french-press": 0.28, "kniebeuge": 0.7, "squats-multipresse": 0.7,
   "hip-thrust": 0.7, "beinheben-haengend": 0.56,
   // eine Kurzhantel, mit beiden Händen gehalten
-  "ueberzuege": 0.12, "trizeps-ueberkopf-kh": 0.12, "goblet-squat": 0.15,
+  "ueberzuege": 0.09, "trizeps-ueberkopf-kh": 0.09, "goblet-squat": 0.11,
 };
 for (const e of EXERCISE_LIBRARY) if (GRIP[e.id]) e.anim = { ...e.anim, grip: GRIP[e.id] };
 

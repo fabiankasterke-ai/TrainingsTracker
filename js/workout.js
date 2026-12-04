@@ -1,3 +1,4 @@
+import { swapExercise, logsSince } from "./exercise-swap.js";
 import { topBar, loadingSpinner, emptyState, escapeHtml, showErrorToast, formatRest, openSheet } from "./ui.js";
 import { startRestTimer } from "./timer.js";
 import { keepAwake, getKeepAwakePref, setKeepAwakePref, wakeLockSupported } from "./wakelock.js";
@@ -61,7 +62,7 @@ export async function renderLogView(root, ctx, helpers) {
 
   // letzten (aktuellsten) Wert je Übung + Satz ermitteln
   const lastMap = {}; // lastMap[exerciseId][setIndex] = {weight, reps}
-  for (const log of logs || []) {
+  for (const log of logsSince(exercises, logs)) {
     if (!lastMap[log.exercise_id]) lastMap[log.exercise_id] = {};
     if (!lastMap[log.exercise_id][log.set_index]) {
       lastMap[log.exercise_id][log.set_index] = { weight: log.weight, reps: log.reps };
@@ -280,6 +281,7 @@ export async function renderLogView(root, ctx, helpers) {
       </div>
       <button type="button" class="sheet-item" data-act="note"><span class="si-icon">✎</span>${hasNote ? "Notiz bearbeiten" : "Notiz hinzufügen"}</button>
       <button type="button" class="sheet-item" data-act="demo"><span class="si-icon">▶</span>${findLibraryExercise(ex.name) ? "Ausführung ansehen" : "Ausführung zuordnen"}</button>
+      <button type="button" class="sheet-item" data-act="swap"><span class="si-icon">⇄</span>Übung tauschen</button>
       <button type="button" class="sheet-item" data-act="history"><span class="si-icon">📈</span>Verlauf ansehen</button>
       ${hasNote ? `<button type="button" class="sheet-item danger" data-act="delete-note"><span class="si-icon">🗑</span>Notiz löschen</button>` : ""}
       <button type="button" class="btn btn-secondary" data-act="cancel" style="margin-top:4px;">Abbrechen</button>
@@ -292,6 +294,10 @@ export async function renderLogView(root, ctx, helpers) {
         sheet.querySelector('[data-act="demo"]').addEventListener("click", () => {
           close();
           showDemo(ex);
+        });
+        sheet.querySelector('[data-act="swap"]').addEventListener("click", () => {
+          close();
+          setTimeout(() => swapExercise(ex, helpers, () => renderLogView(root, ctx, helpers)), 50);
         });
         sheet.querySelector('[data-act="history"]').addEventListener("click", () => {
           close();
