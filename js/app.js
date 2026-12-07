@@ -12,6 +12,11 @@ import { renderNutritionView, renderNutritionImportView, renderFoodsView } from 
 import { renderNotesView } from "./notes.js";
 import { renderNutritionBuilderView } from "./nutrition-builder.js";
 import { closeExerciseDemo } from "./exercise-viewer-ui.js";
+import { renderConsentView, renderOnboardingView } from "./onboarding.js";
+import { renderSettingsView } from "./settings.js";
+import { renderCheckinView } from "./checkin.js";
+import { renderCoachClientsView, renderCoachClientView } from "./coach.js";
+import { loadProfile, needsPrivacy, needsOnboarding, clearProfileCache } from "./profile.js";
 import "./timer.js"; // stellt einen laufenden Pausen-Timer nach App-Neustart wieder her
 
 const appRoot = document.getElementById("app");
@@ -35,6 +40,12 @@ const registry = {
   foods: (root, params) => renderFoodsView(root, params, helpers),
   notes: (root, params) => renderNotesView(root, params, helpers),
   nutritionBuilder: (root, params) => renderNutritionBuilderView(root, params, helpers),
+  consent: (root, params) => renderConsentView(root, params, helpers),
+  onboarding: (root, params) => renderOnboardingView(root, params, helpers),
+  settings: (root, params) => renderSettingsView(root, params, helpers),
+  checkin: (root, params) => renderCheckinView(root, params, helpers),
+  coachClients: (root, params) => renderCoachClientsView(root, params, helpers),
+  coachClient: (root, params) => renderCoachClientView(root, params, helpers),
 };
 
 const helpers = {
@@ -64,7 +75,28 @@ const helpers = {
   },
   getUser: () => currentUser,
   onAuthSuccess: initAfterAuth,
+  // nach Datenschutz-Zustimmung / Einrichtung erneut prüfen, wohin es geht
+  afterGate: () => routeAfterAuth(),
 };
+
+// Erst Datenschutz bestätigen, dann Rolle/Trainingsbereich wählen, dann Startseite.
+// Fehlt das Datenbank-Update 005 noch, läuft die App wie bisher weiter.
+async function routeAfterAuth() {
+  let profile = null;
+  try {
+    profile = await loadProfile(supabase, currentUser.id, { fresh: true });
+  } catch (err) {
+    console.error("Profil konnte nicht geladen werden:", err);
+  }
+  if (profile && !profile.missingSchema) {
+    if (needsPrivacy(profile)) viewStack = [{ name: "consent" }];
+    else if (needsOnboarding(profile)) viewStack = [{ name: "onboarding" }];
+    else viewStack = [{ name: "home" }];
+  } else {
+    viewStack = [{ name: "home" }];
+  }
+  render();
+}
 
 function render() {
   const view = viewStack[viewStack.length - 1];
@@ -89,6 +121,9 @@ function wireGlobalActions() {
   appRoot.querySelectorAll("[data-nav-back]").forEach((el) => {
     el.onclick = () => helpers.back();
   });
+  appRoot.querySelectorAll("[data-nav-settings]").forEach((el) => {
+    el.onclick = () => helpers.push({ name: "settings" });
+  });
   appRoot.querySelectorAll("[data-nav-logout]").forEach((el) => {
     el.onclick = async () => {
       if (confirm("Wirklich abmelden?")) {
@@ -106,8 +141,7 @@ observer.observe(appRoot, { childList: true, subtree: false });
 async function initAfterAuth() {
   const { data } = await supabase.auth.getUser();
   currentUser = data.user;
-  viewStack = [{ name: "home" }];
-  render();
+  await routeAfterAuth();
 }
 
 // Logo-Startbildschirm kurz zeigen, dann sanft ausblenden
@@ -164,13 +198,17 @@ async function boot() {
   supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
       currentUser = null;
+      clearProfileCache();
       viewStack = [{ name: "auth", params: { mode: "login" } }];
       render();
     }
   });
 
-  viewStack = currentUser ? [{ name: "home" }] : [{ name: "auth", params: { mode: "login" } }];
-  render();
+  if (currentUser) await routeAfterAuth();
+  else {
+    viewStack = [{ name: "auth", params: { mode: "login" } }];
+    render();
+  }
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./service-worker.js").catch(() => {});

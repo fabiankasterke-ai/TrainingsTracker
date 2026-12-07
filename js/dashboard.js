@@ -1,3 +1,5 @@
+import { renderCoachWidget } from "./coach.js";
+import { renderCheckinWidget } from "./checkin.js";
 import { logsSince } from "./exercise-swap.js";
 import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { setActivePlan } from "./data.js";
@@ -20,7 +22,7 @@ function todayStr() {
 // HOME / DASHBOARD
 // ============================================================================
 export async function renderHomeView(root, params, helpers) {
-  root.innerHTML = topBar("TrainingsTracker", "", { showLogout: true, brand: true }) + loadingSpinner("Lädt dein Dashboard …");
+  root.innerHTML = topBar("TrainingsTracker", "", { showLogout: true, brand: true, showSettings: true }) + loadingSpinner("Lädt dein Dashboard …");
 
   const { supabase } = helpers;
   const { data: plans, error } = await supabase.from("plans").select("*").order("order_index", { ascending: true });
@@ -94,7 +96,7 @@ export async function renderHomeView(root, params, helpers) {
     const monthLabel = `${MONTH_NAMES[displayMonth.getMonth()]} ${displayMonth.getFullYear()}`;
 
     root.innerHTML =
-      topBar("TrainingsTracker", "", { showLogout: true, brand: true }) +
+      topBar("TrainingsTracker", "", { showLogout: true, brand: true, showSettings: true }) +
       `
       <div class="widget plan-switcher">
         <div class="plan-switcher-row" id="ps-toggle-row">
@@ -146,6 +148,8 @@ export async function renderHomeView(root, params, helpers) {
         </div>`
       }
 
+      <div id="coach-widget"></div>
+      <div id="checkin-widget"></div>
       <div id="nutrition-widget"></div>
 
       <div class="stat-row">
@@ -228,6 +232,8 @@ export async function renderHomeView(root, params, helpers) {
 
     document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
     renderNutritionWidget(document.getElementById("nutrition-widget"), helpers);
+    renderCoachWidget(document.getElementById("coach-widget"), helpers);
+    renderCheckinWidget(document.getElementById("checkin-widget"), helpers);
     renderNotesButton(document.getElementById("goto-notes"), helpers);
     document.getElementById("ps-manage")?.addEventListener("click", () => helpers.push({ name: "plans" }));
 
@@ -266,7 +272,7 @@ export async function renderHomeView(root, params, helpers) {
 function drawEmptyOnboarding(root, helpers) {
   const { supabase } = helpers;
   root.innerHTML =
-    topBar("TrainingsTracker", "", { showLogout: true, brand: true }) +
+    topBar("TrainingsTracker", "", { showLogout: true, brand: true, showSettings: true }) +
     `
     <div class="widget" style="text-align:center;padding:36px 20px;">
       <img src="img/ares-mark.png" alt="" style="width:64px;height:auto;margin-bottom:14px;" />
@@ -274,7 +280,11 @@ function drawEmptyOnboarding(root, helpers) {
       <p class="muted" style="margin:8px 0 22px 0;">Leg deinen ersten Trainingsplan an, um loszulegen.</p>
       <button class="btn btn-primary" id="create-first-plan">+ Ersten Trainingsplan anlegen</button>
     </div>
+    <div id="coach-widget"></div>
+    <div id="checkin-widget"></div>
   `;
+  renderCoachWidget(document.getElementById("coach-widget"), helpers);
+  renderCheckinWidget(document.getElementById("checkin-widget"), helpers);
 
   document.getElementById("create-first-plan").addEventListener("click", async () => {
     const name = prompt("Name deines Trainingsplans:", "Mein Trainingsplan");

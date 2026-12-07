@@ -8,7 +8,7 @@ export function escapeHtml(str) {
     .replaceAll("'", "&#039;");
 }
 
-export function topBar(title, subtitle, { showBack = false, showLogout = false, brand = false } = {}) {
+export function topBar(title, subtitle, { showBack = false, showLogout = false, brand = false, showSettings = false } = {}) {
   const left = brand
     ? `
         <div class="brand-bar">
@@ -29,7 +29,10 @@ export function topBar(title, subtitle, { showBack = false, showLogout = false, 
   return `
     <div class="topbar">
       ${left}
-      ${showLogout ? `<button class="icon-btn" data-nav-logout aria-label="Abmelden">⎋</button>` : ""}
+      <div class="topbar-actions">
+        ${showSettings ? `<button class="icon-btn" data-nav-settings aria-label="Profil und Datenschutz">⚙</button>` : ""}
+        ${showLogout ? `<button class="icon-btn" data-nav-logout aria-label="Abmelden">⎋</button>` : ""}
+      </div>
     </div>
   `;
 }
