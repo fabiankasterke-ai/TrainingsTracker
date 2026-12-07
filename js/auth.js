@@ -2,11 +2,19 @@ import { supabase, isConfigured } from "./supabaseClient.js";
 
 export function renderAuthScreen(root, helpers, mode = "login") {
   const isLogin = mode === "login";
+  const isCoach = mode === "coach"; // eigener Trainer-Zugang
 
   root.innerHTML = `
     <div class="auth-wrap">
       <div class="auth-logo"><img src="img/ares-logo.png" alt="Ares Strategy – Strength. Strategy. Success." /></div>
-      <div class="auth-subtitle">${isLogin ? "Melde dich an, um deinen Trainingsplan zu sehen" : "Erstelle einen Account für deinen eigenen Trainingsplan"}</div>
+      ${isCoach ? `<div class="auth-badge">Trainer-Zugang</div>` : ""}
+      <div class="auth-subtitle">${
+        isLogin
+          ? "Melde dich an, um deinen Trainingsplan zu sehen"
+          : isCoach
+            ? "Erstelle deinen Trainer-Account: Kunden einladen, Check-ins und Termine planen"
+            : "Erstelle einen Account für deinen eigenen Trainingsplan"
+      }</div>
 
       ${!isConfigured ? `
         <div class="card" style="border-color:var(--state-error);margin-bottom:16px;">
@@ -34,7 +42,7 @@ export function renderAuthScreen(root, helpers, mode = "login") {
           <input id="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" placeholder="Mindestens 6 Zeichen" minlength="6" required />
         </div>
         <button type="submit" class="btn btn-primary" id="auth-submit">
-          ${isLogin ? "Anmelden" : "Account erstellen"}
+          ${isLogin ? "Anmelden" : isCoach ? "Trainer-Account erstellen" : "Account erstellen"}
         </button>
         <div class="error-msg" id="auth-error"></div>
       </form>
@@ -42,12 +50,23 @@ export function renderAuthScreen(root, helpers, mode = "login") {
       <div class="auth-switch">
         ${isLogin ? `Noch keinen Account? <a href="#" id="switch-mode">Registrieren</a>` : `Schon einen Account? <a href="#" id="switch-mode">Anmelden</a>`}
       </div>
+      <div class="auth-switch">
+        ${
+          isCoach
+            ? `Kein Trainer? <a href="#" id="switch-coach" data-to="signup">Als Sportler registrieren</a>`
+            : `Du bist Trainer oder Coach? <a href="#" id="switch-coach" data-to="coach">Trainer-Zugang erstellen</a>`
+        }
+      </div>
     </div>
   `;
 
   root.querySelector("#switch-mode").addEventListener("click", (e) => {
     e.preventDefault();
     renderAuthScreen(root, helpers, isLogin ? "signup" : "login");
+  });
+  root.querySelector("#switch-coach").addEventListener("click", (e) => {
+    e.preventDefault();
+    renderAuthScreen(root, helpers, e.currentTarget.dataset.to);
   });
 
   root.querySelector("#auth-form").addEventListener("submit", async (e) => {
@@ -76,7 +95,7 @@ export function renderAuthScreen(root, helpers, mode = "login") {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { display_name: displayName } },
+          options: { data: { display_name: displayName, role: isCoach ? "coach" : "athlete" } },
         });
         if (error) throw error;
       }
@@ -84,7 +103,7 @@ export function renderAuthScreen(root, helpers, mode = "login") {
     } catch (err) {
       errorEl.textContent = translateAuthError(err);
       submitBtn.disabled = false;
-      submitBtn.textContent = isLogin ? "Anmelden" : "Account erstellen";
+      submitBtn.textContent = isLogin ? "Anmelden" : isCoach ? "Trainer-Account erstellen" : "Account erstellen";
     }
   });
 }
