@@ -1311,3 +1311,5 @@ body.demo-open { overflow: hidden; }
 .coach-widget .nt-day { font-family: var(--font-display); font-size: 21px; font-weight: 700; margin-top: 6px; }
 .coach-widget .nt-meta { color: var(--ink-muted); font-size: 13.5px; margin-top: 4px; }
 .coach-widget .nt-cta { color: var(--gold-500); font-weight: 600; font-size: 14px; margin-top: 10px; }
+
+#st-invite { text-align: left; margin: 2px 0 6px; }
