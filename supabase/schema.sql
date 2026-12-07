@@ -373,21 +373,27 @@ create policy "Termine: Kunde liest" on public.appointments for select
 create or replace function public.ensure_invite_code()
 returns text language plpgsql security definer set search_path = public
 as $$
-declare c text;
+declare
+  c text;
+  chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; -- ohne 0/O/1/I
 begin
-  select invite_code into c from public.profiles where id = auth.uid() and role = 'coach';
-  if c is not null then return c; end if;
   if not exists (select 1 from public.profiles where id = auth.uid() and role = 'coach') then
     raise exception 'Nur für Trainer';
   end if;
+  select invite_code into c from public.profiles where id = auth.uid();
+  if c is not null then return c; end if;
   loop
-    c := upper(substr(translate(encode(gen_random_bytes(6), 'base64'), '+/=0O1Il', ''), 1, 6));
-    exit when length(c) = 6 and not exists (select 1 from public.profiles where invite_code = c);
+    c := '';
+    for i in 1..6 loop
+      c := c || substr(chars, 1 + floor(random() * length(chars))::int, 1);
+    end loop;
+    exit when not exists (select 1 from public.profiles where invite_code = c);
   end loop;
   update public.profiles set invite_code = c where id = auth.uid();
   return c;
 end;
 $$;
+
 
 -- Kunde: mit Trainer per Code verknüpfen; gibt den Namen des Trainers zurück
 create or replace function public.link_coach(code text)
