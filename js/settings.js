@@ -20,6 +20,11 @@ export async function renderSettingsView(root, params, helpers) {
   }
   const isCoach = profile.role === "coach";
   let coachName = null;
+  let inviteCode = null;
+  if (isCoach) {
+    const { data } = await supabase.rpc("ensure_invite_code");
+    inviteCode = data || null;
+  }
   if (profile.coach_id) {
     const { data } = await supabase.from("profiles").select("display_name").eq("id", profile.coach_id).maybeSingle();
     coachName = data?.display_name || "dein Trainer";
@@ -43,9 +48,13 @@ export async function renderSettingsView(root, params, helpers) {
     ${
       isCoach
         ? `<div class="card">
-            <div class="widget-label">Trainer</div>
-            <p class="muted" style="font-size:13px;">Deine Kunden, deinen Einladungscode und die Check-ins findest du im Trainer-Bereich.</p>
-            <button class="btn btn-secondary btn-sm" id="st-clients">👥 Meine Kunden</button>
+            <div class="widget-label">Mein Trainer-Code</div>
+            <div class="invite-code" id="st-invite">${escapeHtml(inviteCode || "–")}</div>
+            <p class="muted" style="font-size:13px;">Gib diesen Code deinen Kunden. Sie tragen ihn in ihrer App unter ⚙ Profil &amp; Datenschutz ein und erscheinen dann unter „Meine Kunden“.</p>
+            <div class="appt-form-row">
+              <button class="btn btn-secondary btn-sm" id="st-share-code">Code teilen</button>
+              <button class="btn btn-secondary btn-sm" id="st-clients">👥 Meine Kunden</button>
+            </div>
           </div>`
         : `<div class="card">
             <div class="widget-label">Mein Trainer</div>
@@ -101,6 +110,18 @@ export async function renderSettingsView(root, params, helpers) {
   });
   root.querySelector("#st-focus").addEventListener("click", () => helpers.push({ name: "onboarding", params: { fromSettings: true } }));
   root.querySelector("#st-clients")?.addEventListener("click", () => helpers.push({ name: "coachClients" }));
+  root.querySelector("#st-share-code")?.addEventListener("click", async () => {
+    const text = `Mein Trainer-Code für den Ares TrainingsTracker: ${inviteCode}\n${location.origin}${location.pathname}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Trainer-Code", text });
+      else {
+        await navigator.clipboard.writeText(text);
+        helpers.toast("Code kopiert");
+      }
+    } catch {
+      /* abgebrochen */
+    }
+  });
 
   root.querySelector("#st-link")?.addEventListener("click", async () => {
     const code = root.querySelector("#st-code").value.trim();
