@@ -152,7 +152,7 @@ export function roleOf(food) {
   if (c >= 0.45) return "C";
   return p >= c && p >= f ? "P" : f >= c ? "F" : "C";
 }
-const SWAP_EXCLUDED_CATS = new Set(["Getränke", "Saucen & Gewürze", "Fertiggerichte & Fast Food", "Backwaren & Kuchen", "Gerichte (selbst gekocht)"]);
+const SWAP_EXCLUDED_CATS = new Set(["Getränke", "Saucen & Gewürze", "Fertiggerichte & Fast Food", "Backwaren & Kuchen", "Gerichte (selbst gekocht)", "Sportnahrung"]);
 
 export function allowedFood(food, settings) {
   if (!food) return false;
@@ -171,7 +171,7 @@ function stepFor(food) {
 }
 function maxFor(food) {
   const id = food.id;
-  if (food.category === "Supplements") return 60;
+  if (food.category === "Supplements" || food.category === "Sportnahrung") return 80;
   if (food.category === "Fette & Öle") return 30;
   if (food.category === "Nüsse & Samen") return 60;
   if (id === "ei") return 360;
@@ -413,7 +413,7 @@ export function swapCandidates(item, settings, { limit = 15, query = "" } = {}) 
       if (!f.name.toLowerCase().includes(q)) continue;
     } else {
       if (SWAP_EXCLUDED_CATS.has(f.category)) continue;
-      if (f.category === "Supplements" && cur?.category !== "Supplements") continue;
+      if ((f.category === "Supplements" || f.category === "Sportnahrung") && cur?.category !== f.category) continue;
       if (roleOf(f) !== role) continue;
       if (role === "X" && cur && (cur.category === "Gemüse") !== (f.category === "Gemüse")) continue;
     }
