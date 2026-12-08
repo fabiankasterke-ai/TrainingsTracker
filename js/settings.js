@@ -4,6 +4,7 @@ import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { privacyHtml, CONSENT_TEXTS, PRIVACY_VERSION } from "./privacy.js";
 import { loadProfile, updateProfile, recordConsent, focusLabel, formatDate, clearProfileCache } from "./profile.js";
 import { signOut } from "./auth.js";
+import { passwordFieldsHtml, wirePasswordFields } from "./password.js";
 
 const EXPORT_TABLES = ["plans", "blocks", "training_days", "exercises", "logs", "nutrition_plans", "checkins", "consents"];
 
@@ -85,6 +86,14 @@ export async function renderSettingsView(root, params, helpers) {
     </div>
 
     <div class="card">
+      <div class="widget-label">Passwort ändern</div>
+      <form id="st-pw-form">
+        ${passwordFieldsHtml("st")}
+        <button type="submit" class="btn btn-secondary btn-sm" id="st-pw-save">Passwort speichern</button>
+      </form>
+    </div>
+
+    <div class="card">
       <div class="widget-label">Meine Daten</div>
       <p class="muted" style="font-size:13px;">Lade alle deine gespeicherten Daten als Datei herunter (Recht auf Auskunft und Datenübertragbarkeit).</p>
       <button class="btn btn-secondary btn-sm" id="st-export">⬇ Daten herunterladen</button>
@@ -99,6 +108,20 @@ export async function renderSettingsView(root, params, helpers) {
   `;
 
   const reload = () => renderSettingsView(root, params, helpers);
+
+  const pwFields = wirePasswordFields(root, "st");
+  root.querySelector("#st-pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = pwFields.read();
+    if (!pw) return;
+    const btn = root.querySelector("#st-pw-save");
+    btn.disabled = true;
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    btn.disabled = false;
+    if (error) return pwFields.showError(error);
+    pwFields.clear();
+    helpers.toast("Passwort geändert");
+  });
 
   root.querySelector("#st-name-save").addEventListener("click", async () => {
     try {

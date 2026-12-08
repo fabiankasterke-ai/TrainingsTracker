@@ -273,6 +273,13 @@ code { background: var(--surface-200); padding: 1px 5px; border-radius: 6px; fon
 
 .auth-switch { text-align: center; margin-top: 18px; font-size: 14px; color: var(--ink-muted); }
 .auth-switch a { color: var(--gold-500); text-decoration: none; font-weight: 600; }
+.forgot-link {
+  display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600;
+  color: var(--gold-500); text-decoration: none;
+}
+.auth-notice { font-size: 14px; line-height: 1.45; margin: 4px 0 16px; }
+.pw-show { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-muted); margin: -4px 0 10px; }
+.pw-show input { width: auto; }
 
 /* ---------- Bottom nav ---------- */
 .bottom-nav {

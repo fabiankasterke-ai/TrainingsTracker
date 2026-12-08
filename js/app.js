@@ -1,4 +1,4 @@
-import { supabase, isConfigured } from "./supabaseClient.js";
+import { supabase, isConfigured, authLink } from "./supabaseClient.js";
 import { renderAuthScreen, signOut } from "./auth.js";
 import { renderPlansView, renderBlocksView, renderDaysView, renderExercisesEditView } from "./plan.js";
 import { renderLogView } from "./workout.js";
@@ -14,6 +14,7 @@ import { renderNutritionBuilderView } from "./nutrition-builder.js";
 import { closeExerciseDemo } from "./exercise-viewer-ui.js";
 import { renderConsentView, renderOnboardingView } from "./onboarding.js";
 import { renderSettingsView } from "./settings.js";
+import { renderNewPasswordView } from "./password.js";
 import { renderCheckinView } from "./checkin.js";
 import { renderCoachClientsView, renderCoachClientView } from "./coach.js";
 import { loadProfile, needsPrivacy, needsOnboarding, clearProfileCache } from "./profile.js";
@@ -25,7 +26,8 @@ let viewStack = [{ name: "auth", params: { mode: "login" } }];
 let currentUser = null;
 
 const registry = {
-  auth: (root, params) => renderAuthScreen(root, helpers, params?.mode || "login"),
+  auth: (root, params) => renderAuthScreen(root, helpers, params?.mode || "login", params),
+  newPassword: (root, params) => renderNewPasswordView(root, params, helpers),
   home: (root, params) => renderHomeView(root, params, helpers),
   plans: (root, params) => renderPlansView(root, params, helpers),
   blocks: (root, params) => renderBlocksView(root, params, helpers),
@@ -195,7 +197,21 @@ async function boot() {
     currentUser = null;
   }
 
-  supabase.auth.onAuthStateChange((event) => {
+  // Link "Passwort zurücksetzen" aus der Mail: direkt neues Passwort festlegen
+  let recoveryShown = false;
+  const showRecovery = () => {
+    if (recoveryShown) return;
+    recoveryShown = true;
+    viewStack = [{ name: "newPassword" }];
+    render();
+  };
+
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      currentUser = session?.user || currentUser;
+      if (currentUser) showRecovery();
+      return;
+    }
     if (event === "SIGNED_OUT") {
       currentUser = null;
       clearProfileCache();
@@ -204,9 +220,15 @@ async function boot() {
     }
   });
 
-  if (currentUser) await routeAfterAuth();
-  else {
-    viewStack = [{ name: "auth", params: { mode: "login" } }];
+  if (currentUser && authLink.type === "recovery") showRecovery();
+  else if (currentUser) {
+    if (authLink.type === "signup") setTimeout(() => showToast("E-Mail bestätigt – willkommen!"), 1000);
+    await routeAfterAuth();
+  } else {
+    const notice = authLink.error
+      ? "Der Link aus der Mail ist abgelaufen oder wurde schon benutzt. Melde dich an oder fordere über „Passwort vergessen?“ einen neuen Link an."
+      : "";
+    viewStack = [{ name: "auth", params: { mode: "login", notice } }];
     render();
   }
 

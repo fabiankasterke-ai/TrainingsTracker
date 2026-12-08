@@ -1,6 +1,8 @@
 import { supabase, isConfigured } from "./supabaseClient.js";
+import { appUrl, translatePasswordError } from "./password.js";
 
-export function renderAuthScreen(root, helpers, mode = "login") {
+export function renderAuthScreen(root, helpers, mode = "login", params = {}) {
+  if (mode === "forgot") return renderForgotScreen(root, helpers, params);
   const isLogin = mode === "login";
   const isCoach = mode === "coach"; // eigener Trainer-Zugang
 
@@ -15,6 +17,8 @@ export function renderAuthScreen(root, helpers, mode = "login") {
             ? "Erstelle deinen Trainer-Account: Kunden einladen, Check-ins und Termine planen"
             : "Erstelle einen Account für deinen eigenen Trainingsplan"
       }</div>
+
+      ${params.notice ? `<div class="card info-card auth-notice">${escapeText(params.notice)}</div>` : ""}
 
       ${!isConfigured ? `
         <div class="card" style="border-color:var(--state-error);margin-bottom:16px;">
@@ -40,6 +44,7 @@ export function renderAuthScreen(root, helpers, mode = "login") {
         <div class="field">
           <label for="password">Passwort</label>
           <input id="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" placeholder="Mindestens 6 Zeichen" minlength="6" required />
+          ${isLogin ? `<a href="#" class="forgot-link" id="forgot-link">Passwort vergessen?</a>` : ""}
         </div>
         <button type="submit" class="btn btn-primary" id="auth-submit">
           ${isLogin ? "Anmelden" : isCoach ? "Trainer-Account erstellen" : "Account erstellen"}
@@ -60,6 +65,10 @@ export function renderAuthScreen(root, helpers, mode = "login") {
     </div>
   `;
 
+  root.querySelector("#forgot-link")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    renderAuthScreen(root, helpers, "forgot", { email: root.querySelector("#email").value.trim() });
+  });
   root.querySelector("#switch-mode").addEventListener("click", (e) => {
     e.preventDefault();
     renderAuthScreen(root, helpers, isLogin ? "signup" : "login");
@@ -105,6 +114,60 @@ export function renderAuthScreen(root, helpers, mode = "login") {
       submitBtn.disabled = false;
       submitBtn.textContent = isLogin ? "Anmelden" : isCoach ? "Trainer-Account erstellen" : "Account erstellen";
     }
+  });
+}
+
+const escapeText = (t) =>
+  String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// "Passwort vergessen?": Link zum Zurücksetzen per Mail anfordern
+function renderForgotScreen(root, helpers, params = {}) {
+  root.innerHTML = `
+    <div class="auth-wrap">
+      <div class="auth-logo"><img src="img/ares-logo.png" alt="Ares Strategy – Strength. Strategy. Success." /></div>
+      <div class="auth-subtitle">Passwort vergessen? Gib deine E-Mail ein – wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.</div>
+      ${params.notice ? `<div class="card info-card auth-notice">${escapeText(params.notice)}</div>` : ""}
+      <form id="forgot-form">
+        <div class="field">
+          <label for="forgot-email">E-Mail</label>
+          <input id="forgot-email" type="email" autocomplete="email" placeholder="du@beispiel.de" value="${escapeText(params.email || "")}" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="forgot-submit">Link senden</button>
+        <div class="error-msg" id="forgot-error"></div>
+      </form>
+      <div class="card info-card auth-notice" id="forgot-done" hidden></div>
+      <div class="auth-switch"><a href="#" id="forgot-back">← Zurück zur Anmeldung</a></div>
+    </div>`;
+
+  root.querySelector("#forgot-back").addEventListener("click", (e) => {
+    e.preventDefault();
+    renderAuthScreen(root, helpers, "login");
+  });
+  root.querySelector("#forgot-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = root.querySelector("#forgot-email").value.trim();
+    const btn = root.querySelector("#forgot-submit");
+    const err = root.querySelector("#forgot-error");
+    err.textContent = "";
+    if (!isConfigured) {
+      err.textContent = "Bitte zuerst Supabase in js/config.js konfigurieren.";
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Wird gesendet …";
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+    if (error) {
+      err.textContent = translatePasswordError(error);
+      btn.disabled = false;
+      btn.textContent = "Link senden";
+      return;
+    }
+    // Aus Datenschutzgründen nicht verraten, ob es die Adresse gibt
+    const done = root.querySelector("#forgot-done");
+    done.hidden = false;
+    done.innerHTML = `📬 Falls es einen Account für <strong>${escapeText(email)}</strong> gibt, ist jetzt eine Mail unterwegs. Öffne den Link darin <strong>auf diesem Gerät</strong>, um ein neues Passwort festzulegen. Schau auch im Spam-Ordner nach.`;
+    btn.textContent = "Erneut senden";
+    setTimeout(() => (btn.disabled = false), 30000);
   });
 }
 
