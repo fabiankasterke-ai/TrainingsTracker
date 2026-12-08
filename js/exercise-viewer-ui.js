@@ -2,7 +2,7 @@
 // Wird aus dem Trainings-Log, der Übungsbibliothek und "Übungen bearbeiten" geöffnet.
 import { escapeHtml, openSheet } from "./ui.js";
 import { createExerciseViewer, MUSCLE_LABELS } from "./mannequin.js";
-import { EXERCISE_LIBRARY, EXERCISE_GROUPS, searchLibrary, setManualLink } from "./exercise-library.js";
+import { EXERCISE_LIBRARY, EXERCISE_GROUPS, EXERCISE_TYPES, searchLibrary, setManualLink } from "./exercise-library.js";
 
 let current = null; // { el, viewer, hist }
 
@@ -171,17 +171,27 @@ export function openLibraryPicker(title, onSelect, opts = {}) {
        ${opts.hint ? `<div class="lp-hint">${escapeHtml(opts.hint)}</div>` : ""}
      </div>
      <input class="lib-search" id="lp-search" placeholder="Suchen, z. B. Rudern" autocomplete="off" />
+     <div class="lib-chips lib-types" id="lp-types">
+       <button type="button" class="lib-chip on" data-type="">Alle</button>
+       ${EXERCISE_TYPES.map((t) => `<button type="button" class="lib-chip" data-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("")}
+     </div>
      <div class="lp-list" id="lp-list"></div>
      <button type="button" class="btn btn-secondary" id="lp-cancel" style="margin-top:8px;">Abbrechen</button>`,
     (sheet, close) => {
       const list = sheet.querySelector("#lp-list");
       const item = (e) => `<button type="button" class="sheet-item" data-id="${e.id}"><span class="si-icon">▶</span><span style="flex:1;min-width:0;">${escapeHtml(e.name)}<span class="lp-meta">${escapeHtml(e.group)} · ${escapeHtml(e.equipment)}</span></span></button>`;
-      const draw = (q) => {
-        const items = searchLibrary(q);
+      let q = "", type = "";
+      const draw = () => {
+        const items = searchLibrary(q, "", type);
         const same = opts.group ? items.filter((e) => e.group === opts.group) : [];
         const rest = opts.group ? items.filter((e) => e.group !== opts.group) : items;
+        // übrige Übungen nach Trainingsart gegliedert
+        const restHtml = EXERCISE_TYPES.map((t) => ({ t, its: rest.filter((e) => e.type === t) }))
+          .filter((x) => x.its.length)
+          .map(({ t, its }) => `<div class="lp-sec">${escapeHtml(same.length ? `Weitere · ${t}` : t)}</div>${its.map(item).join("")}`)
+          .join("");
         list.innerHTML = items.length
-          ? (same.length ? `<div class="lp-sec">Gleiche Muskelgruppe: ${escapeHtml(opts.group)}</div>${same.map(item).join("")}${rest.length ? `<div class="lp-sec">Weitere Übungen</div>` : ""}` : "") + rest.map(item).join("")
+          ? (same.length ? `<div class="lp-sec">Gleiche Muskelgruppe: ${escapeHtml(opts.group)}</div>${same.map(item).join("")}` : "") + restHtml
           : `<p class="muted" style="padding:8px 4px;">Nichts gefunden.</p>`;
         list.querySelectorAll("[data-id]").forEach((b) =>
           b.addEventListener("click", () => {
@@ -190,8 +200,18 @@ export function openLibraryPicker(title, onSelect, opts = {}) {
           })
         );
       };
-      draw("");
-      sheet.querySelector("#lp-search").addEventListener("input", (e) => draw(e.target.value));
+      draw();
+      sheet.querySelector("#lp-search").addEventListener("input", (e) => {
+        q = e.target.value;
+        draw();
+      });
+      sheet.querySelectorAll("[data-type]").forEach((b) =>
+        b.addEventListener("click", () => {
+          type = b.dataset.type;
+          sheet.querySelectorAll("[data-type]").forEach((x) => x.classList.toggle("on", x === b));
+          draw();
+        })
+      );
       sheet.querySelector("#lp-cancel").addEventListener("click", close);
     }
   );

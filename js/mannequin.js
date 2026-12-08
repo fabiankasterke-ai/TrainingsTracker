@@ -386,6 +386,38 @@ export async function createExerciseViewer(container, exercise) {
     });
     scene.add(db1);
   }
+  // Kettlebell (beidhändig am Griff) und Medizin-/Wall-Ball zwischen den Händen
+  let kb = null, medBall = null, rope2 = null, bag = null;
+  if (hands === "kb") {
+    kb = new THREE.Group();
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), plateMat);
+    bell.position.y = -0.13;
+    kb.add(bell);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 10, 24, Math.PI), steel);
+    handle.rotation.z = Math.PI;
+    handle.position.y = -0.02;
+    kb.add(handle);
+    scene.add(kb);
+  }
+  if (hands === "bag") {
+    // Sandsack quer über den Schultern, liegt zwischen den Händen
+    bag = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1, 20), M(0x4a4636, { roughness: 0.95 }));
+    scene.add(bag);
+  }
+  if (hands === "ball") {
+    medBall = new THREE.Mesh(new THREE.SphereGeometry(0.15, 28, 20), M(0x3a3a3f, { roughness: 0.85 }));
+    scene.add(medBall);
+  }
+  if (anim.props?.ropeTo) {
+    rope2 = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 10), M(0xb8a36a, { roughness: 0.9 }));
+    scene.add(rope2);
+  }
+  // frei platzierte Geräteteile: [x, y, z, Breite, Höhe, Tiefe, Material] (Mitte, Weltkoordinaten)
+  (anim.props?.boxes || []).forEach(([x, y, z, w, h, d, mat]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat === "steel" ? steel : mat === "plate" ? plateMat : padMat);
+    m.position.set(x, y, z);
+    scene.add(m);
+  });
   let bar = null;
   if (hands === "bar" || hands === "sz" || hands === "rope" || hands === "cablebar") {
     bar = new THREE.Group();
@@ -691,6 +723,12 @@ export async function createExerciseViewer(container, exercise) {
       root.position.y += targetY - Math.min(v1.y, v2.y);
       root.position.z += (anim.anchorZ ?? 0.02) - (v1.z + v2.z) / 2;
       body.updateMatrixWorld(true);
+    } else if (anim.anchor === "feetZ") {
+      // Sitz fährt (Rudergerät): Höhe fest, Füße bleiben an derselben Stelle
+      legs[1].ankle.getWorldPosition(v1);
+      legs[-1].ankle.getWorldPosition(v2);
+      root.position.z += (anim.anchorZ ?? 0.02) - (v1.z + v2.z) / 2;
+      body.updateMatrixWorld(true);
     } else if (anim.anchor === "hands") {
       arms[1].hand.getWorldPosition(v1);
       arms[-1].hand.getWorldPosition(v2);
@@ -702,6 +740,30 @@ export async function createExerciseViewer(container, exercise) {
 
     if (ikState) applyPressIK(p._t ?? 0);
     for (const mp of movingPads) mp();
+    if (kb || medBall || rope2 || bag) {
+      arms[1].hand.getWorldPosition(v1);
+      arms[-1].hand.getWorldPosition(v2);
+      const mid = v1.clone().add(v2).multiplyScalar(0.5);
+      if (kb) kb.position.copy(mid);
+      if (medBall) {
+        // Ball liegt vor den Handflächen: etwas vor der Handmitte (Richtung Körper-vorn)
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+        medBall.position.copy(mid).addScaledVector(fwd, 0.06);
+      }
+      if (bag) {
+        const dir = v1.clone().sub(v2);
+        bag.scale.set(1, dir.length() + 0.12, 1);
+        bag.position.copy(mid);
+        bag.quaternion.setFromUnitVectors(AY, dir.normalize());
+      }
+      if (rope2) {
+        const to = new THREE.Vector3(...anim.props.ropeTo);
+        const dir = to.clone().sub(mid);
+        rope2.scale.set(1, dir.length(), 1);
+        rope2.position.copy(mid).addScaledVector(dir, 0.5);
+        rope2.quaternion.setFromUnitVectors(AY, dir.normalize());
+      }
+    }
     if (db1) {
       // Handflächen umfassen die obere Scheibe, die Hantel hängt senkrecht darunter
       arms[1].hand.getWorldPosition(v1);
@@ -987,6 +1049,8 @@ export async function createExerciseViewer(container, exercise) {
   const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
   const segs = anim.eccFirst ? [0.46, 0.08, 0.36, 0.1] : [0.36, 0.1, 0.46, 0.08];
   function tempo(ph) {
+    // Ausdauer/Zyklisch (Laufen, Rudern, Rad …): gleichmäßig hin und her
+    if (anim.cyclic) return 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
     const [a, h1, b] = segs;
     if (ph < a) return ease(ph / a);
     if (ph < a + h1) return 1;
@@ -1023,6 +1087,18 @@ export async function createExerciseViewer(container, exercise) {
     togglePlay() {
       playing = !playing;
       return playing;
+    },
+    // Für Tests: Welt-Positionen von Fußgelenken und Händen in Phase t
+    joints(t) {
+      applyPose(lerpPose(A, B, t));
+      const r = {};
+      for (const s of [1, -1]) {
+        const n = s > 0 ? "l" : "r";
+        r["ankle_" + n] = legs[s].ankle.getWorldPosition(new THREE.Vector3()).toArray().map((x) => +x.toFixed(3));
+        r["hand_" + n] = arms[s].hand.getWorldPosition(new THREE.Vector3()).toArray().map((x) => +x.toFixed(3));
+      }
+      r.root = root.position.toArray().map((x) => +x.toFixed(3));
+      return r;
     },
     // Für Tests: Handabstand (m) in Bewegungsphase t (0 = Start, 1 = Ende)
     handGap(t) {

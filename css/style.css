@@ -961,6 +961,15 @@ code { background: var(--surface-200); padding: 1px 5px; border-radius: 6px; fon
   white-space: nowrap;
 }
 .lib-chip.on { background: var(--cta-bg); color: var(--cta-ink); border-color: var(--cta-bg); }
+/* Trainingsart-Zeile: etwas kräftiger als die Muskelgruppen darunter */
+.lib-types .lib-chip { font-weight: 600; padding: 9px 15px; }
+.lib-types .lib-chip.on { background: var(--gold-500); border-color: var(--gold-500); color: #111; }
+.lib-type-head {
+  display: flex; align-items: baseline; gap: 8px;
+  margin: 18px 2px 4px; font: 600 19px var(--font-display); color: var(--ink);
+}
+.lib-type-head span { font: 500 12px var(--font-sans); color: var(--ink-muted); }
+.sheet .lib-chips { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 .lib-item .card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-item .grow { min-width: 0; }
 .lib-play {

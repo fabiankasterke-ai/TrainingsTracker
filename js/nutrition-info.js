@@ -92,6 +92,7 @@ const CAT_HINT = {
   "Backwaren & Kuchen": "Viel Zucker/Fett, wenig Eiweiß – eher als Ausnahme einplanen.",
   Getränke: "Flüssige Kalorien sättigen kaum – bei Säften und Softdrinks aufpassen.",
   Supplements: "Nahrungsergänzung – sinnvoll zur Ergänzung, ersetzt keine Mahlzeiten.",
+  Sportnahrung: "Für Training und Wettkampf (z. B. Gels, Iso-Getränke): schnelle Kohlenhydrate rund ums Training, im Alltag eher sparsam.",
   "Saucen & Gewürze": "Kleine Mengen – auf versteckten Zucker und Fett achten.",
 };
 
