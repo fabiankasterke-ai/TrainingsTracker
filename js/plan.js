@@ -35,7 +35,7 @@ function drawPlans(root, plans, helpers) {
         <div class="grow card-tap" data-open="${p.id}" style="cursor:pointer;">
           <div>
             <div class="card-title">${escapeHtml(p.name)}</div>
-            <div class="card-meta">${p.is_active ? "Aktiv · " : ""}Trainingsblöcke ansehen</div>
+            <div class="card-meta">${p.is_active ? "Aktiv · " : ""}Antippen zum Bearbeiten</div>
           </div>
           <div class="chevron">›</div>
         </div>
@@ -71,7 +71,7 @@ function drawPlans(root, plans, helpers) {
   root.querySelectorAll("[data-open]").forEach((el) =>
     el.addEventListener("click", () => {
       const plan = plans.find((p) => p.id === el.dataset.open);
-      helpers.push({ name: "blocks", params: { planId: plan.id, planName: plan.name } });
+      helpers.push({ name: "planEditor", params: { planId: plan.id } });
     })
   );
 
