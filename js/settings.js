@@ -6,7 +6,7 @@ import { loadProfile, updateProfile, recordConsent, focusLabel, formatDate, clea
 import { signOut } from "./auth.js";
 import { passwordFieldsHtml, wirePasswordFields } from "./password.js";
 
-const EXPORT_TABLES = ["plans", "blocks", "training_days", "exercises", "logs", "nutrition_plans", "checkins", "consents"];
+const EXPORT_TABLES = ["plans", "blocks", "training_days", "exercises", "logs", "nutrition_plans", "food_log", "water_log", "diary_settings", "checkins", "consents"];
 
 export async function renderSettingsView(root, params, helpers) {
   const { supabase } = helpers;

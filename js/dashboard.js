@@ -4,6 +4,7 @@ import { logsSince } from "./exercise-swap.js";
 import { topBar, loadingSpinner, escapeHtml, showErrorToast } from "./ui.js";
 import { setActivePlan } from "./data.js";
 import { renderNutritionWidget } from "./nutrition.js";
+import { renderDiaryWidget } from "./diary.js";
 import { renderNotesButton } from "./notes.js";
 
 const MONTH_NAMES = [
@@ -233,7 +234,11 @@ export async function renderHomeView(root, params, helpers) {
     });
 
     document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
-    renderNutritionWidget(document.getElementById("nutrition-widget"), helpers);
+    // Ernährungstagebuch (SQL 007); fehlt es noch, wie bisher der Ernährungsplan
+    const nw = document.getElementById("nutrition-widget");
+    renderDiaryWidget(nw, helpers).then((r) => {
+      if (r === "missing" || r === "error") renderNutritionWidget(nw, helpers);
+    });
     renderCoachWidget(document.getElementById("coach-widget"), helpers);
     renderCheckinWidget(document.getElementById("checkin-widget"), helpers);
     renderNotesButton(document.getElementById("goto-notes"), helpers);
