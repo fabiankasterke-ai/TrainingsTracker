@@ -302,6 +302,8 @@ export async function renderNutritionView(root, params, helpers) {
        ${ev.notes || day.notes ? `<div class="exercise-note" style="cursor:default;"><span class="eyebrow">Hinweise</span>${escapeHtml([ev.notes, day.notes].filter(Boolean).join(" · "))}</div>` : ""}
        ${meals}
        <div class="spacer"></div>
+       <button class="btn btn-primary" id="n-diary">📒 Ernährungstagebuch – heute eintragen</button>
+       <div class="spacer"></div>
        <div class="widget-link-row">
          <button class="btn btn-secondary" id="n-manage">📋 Pläne (${plans.length})</button>
          <button class="btn btn-secondary" id="n-foods">🥗 Lebensmittel</button>
@@ -321,6 +323,7 @@ export async function renderNutritionView(root, params, helpers) {
       })
     );
     root.querySelector("#n-manage")?.addEventListener("click", () => openManager(plan));
+    root.querySelector("#n-diary")?.addEventListener("click", () => helpers.push({ name: "diary" }));
     root.querySelector("#n-edit")?.addEventListener("click", () => helpers.push({ name: "nutritionBuilder", params: { planId: plan.id } }));
     root.querySelectorAll("[data-ninfo]").forEach((b) => b.addEventListener("click", () => openFoodInfo(b.dataset.ninfo)));
     wireCommon();

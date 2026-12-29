@@ -1427,3 +1427,90 @@ body.demo-open { overflow: hidden; }
 .pe-sheet-sep { height: 1px; background: var(--border-hairline); margin: 8px 4px; }
 .sheet-item:disabled { opacity: 0.4; }
 .lp-custom { border: 1px dashed rgba(201, 162, 39, 0.5); margin-bottom: 6px; }
+
+/* ---------- Ernährungstagebuch ---------- */
+.diary-widget { cursor: default; }
+.dw-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+.dw-kcal { font-size: 14px; color: var(--ink-muted); margin-top: 4px; }
+.dw-kcal span { font-family: var(--font-display); font-size: 30px; font-weight: 600; color: var(--ink); margin-right: 2px; }
+.dw-sub { font-size: 12.5px; color: var(--gold-300); margin-top: 2px; }
+.dw-ring {
+  --p: 0; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--gold-500) calc(var(--p) * 1%), var(--surface-200) 0);
+}
+.dw-ring span {
+  width: 50px; height: 50px; border-radius: 50%; background: var(--surface-100); display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 700;
+}
+.dw-macros { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; cursor: pointer; }
+.dw-water { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--border-hairline); }
+.dw-drop { font-size: 16px; }
+.dw-water-bar { flex: 1; height: 8px; border-radius: 8px; background: var(--surface-000); overflow: hidden; }
+.dw-water-bar span { display: block; height: 100%; background: linear-gradient(90deg, #5aa9e6, #8fd0ff); border-radius: 8px; }
+.dw-water-val { font-size: 12.5px; color: var(--ink-muted); white-space: nowrap; }
+.dw-water-add {
+  border: 1px solid rgba(143, 208, 255, 0.45); background: rgba(90, 169, 230, 0.12); color: #bfe4ff;
+  border-radius: var(--radius-pill); padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.dw-add { width: 100%; margin-top: 10px; }
+
+.d-datebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.d-datebar .icon-btn { width: 44px; height: 44px; font-size: 22px; }
+.d-datebar .icon-btn:disabled { opacity: 0.3; }
+.d-date {
+  flex: 1; background: var(--surface-100); border: 1px solid var(--border-hairline); color: var(--ink);
+  border-radius: var(--radius-pill); padding: 10px; font-weight: 700; font-size: 15px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; line-height: 1.2;
+}
+.d-date small { font-weight: 400; font-size: 11px; color: var(--ink-muted); }
+.d-sum-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.d-left { font-size: 13px; color: var(--ink-muted); margin: -4px 0 6px; }
+.d-left strong { color: var(--gold-300); }
+.d-goal-btn { flex: 0 0 auto; }
+.d-goal-src { font-size: 11.5px; color: var(--ink-faint); margin-top: 6px; }
+.n-bar.over span { background: var(--state-error); }
+.d-water-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.d-water-val { font-size: 14px; color: var(--ink-muted); margin-top: 2px; }
+.d-water-val span { font-size: 24px; font-weight: 700; color: #bfe4ff; }
+.d-water-head .icon-btn:disabled { opacity: 0.3; }
+.d-glasses { display: flex; flex-wrap: nowrap; gap: 5px; margin: 10px 0 12px; }
+.d-glass {
+  flex: 1 1 0; max-width: 30px; min-width: 0; height: 36px; border: 2px solid rgba(143, 208, 255, 0.35); border-top-width: 1px;
+  border-radius: 3px 3px 8px 8px; background: transparent; cursor: pointer; padding: 0; position: relative; overflow: hidden;
+}
+.d-glass.full { background: linear-gradient(to top, #4f9fdd 0%, #8fd0ff 85%, transparent 86%); border-color: #8fd0ff; }
+.d-water-btns { display: flex; gap: 8px; }
+.d-water-btns .btn { flex: 1; padding-left: 6px; padding-right: 6px; }
+.d-meal { padding: 0; overflow: hidden; margin-bottom: 10px; }
+.d-meal-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; }
+.d-meal.empty .d-meal-head { cursor: pointer; }
+.d-meal-head .grow { flex: 1; min-width: 0; }
+.d-meal-icon { font-size: 20px; width: 28px; text-align: center; }
+.d-meal-name { font-weight: 700; font-size: 15.5px; }
+.d-meal-name small { display: block; font-weight: 400; font-size: 11.5px; color: var(--ink-faint); }
+.d-meal-macros { font-size: 11.5px; color: var(--ink-muted); }
+.d-meal-kcal { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.d-meal-more { width: 34px; min-width: 34px; height: 34px; padding: 0 !important; border-radius: 50% !important; }
+.d-add {
+  flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer;
+  background: var(--gold-500); color: #111; font-size: 22px; font-weight: 700; line-height: 1;
+}
+.d-meal.empty .d-add { background: var(--surface-200); color: var(--gold-500); }
+.d-item { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 52px; border-top: 1px solid rgba(255, 255, 255, 0.06); cursor: pointer; }
+.d-item:active { background: var(--surface-200); }
+.d-item .grow { flex: 1; min-width: 0; }
+.d-item-name { font-size: 14px; font-weight: 550; }
+.d-item-meta { font-size: 12px; color: var(--ink-muted); }
+.d-item-kcal { font-weight: 650; font-size: 14px; text-align: right; white-space: nowrap; }
+.d-item-kcal span { display: block; font-size: 10.5px; font-weight: 400; color: var(--ink-faint); }
+.d-quick { display: flex; gap: 6px; margin: -2px 0 8px; flex-wrap: wrap; }
+.d-quick-btn {
+  flex: 1; border: 1px dashed rgba(201, 162, 39, 0.5); background: transparent; color: var(--gold-300);
+  border-radius: var(--radius-sm); padding: 9px 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.d-list { max-height: 46vh; }
+.d-food-add {
+  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface-200); color: var(--gold-500); font-weight: 700; font-size: 18px;
+}
+.d-del { color: var(--state-error) !important; }
