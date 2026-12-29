@@ -15,6 +15,8 @@ import { closeExerciseDemo } from "./exercise-viewer-ui.js";
 import { renderConsentView, renderOnboardingView } from "./onboarding.js";
 import { renderSettingsView } from "./settings.js";
 import { renderNewPasswordView } from "./password.js";
+import { renderTrainingStartView } from "./training-start.js";
+import { renderPlanEditorView } from "./plan-editor.js";
 import { renderCheckinView } from "./checkin.js";
 import { renderCoachClientsView, renderCoachClientView } from "./coach.js";
 import { loadProfile, needsPrivacy, needsOnboarding, clearProfileCache } from "./profile.js";
@@ -33,6 +35,8 @@ const registry = {
   blocks: (root, params) => renderBlocksView(root, params, helpers),
   days: (root, params) => renderDaysView(root, params, helpers),
   exercisesEdit: (root, params) => renderExercisesEditView(root, params, helpers),
+  planEditor: (root, params) => renderPlanEditorView(root, params, helpers),
+  trainingStart: (root, params) => renderTrainingStartView(root, params, helpers),
   log: (root, params) => renderLogView(root, params, helpers),
   exerciseHistory: (root, params) => renderExerciseHistoryView(root, params, helpers),
   planImport: (root, params) => renderImportView(root, params, helpers),

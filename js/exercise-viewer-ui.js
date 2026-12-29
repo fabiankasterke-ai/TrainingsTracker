@@ -163,6 +163,7 @@ export async function openExerciseDemo(libEx, opts = {}) {
 
 // Bottom-Sheet: Übung aus der Bibliothek auswählen (für manuelle Zuordnung)
 // opts.group: Übungen dieser Muskelgruppe zuerst zeigen; opts.hint: Zeile unter dem Titel
+// opts.onCustom(name): zusätzlich "Eigene Übung" mit frei getipptem Namen anbieten
 export function openLibraryPicker(title, onSelect, opts = {}) {
   openSheet(
     `<div class="sheet-head">
@@ -170,7 +171,7 @@ export function openLibraryPicker(title, onSelect, opts = {}) {
        <div class="sheet-title">${escapeHtml(title)}</div>
        ${opts.hint ? `<div class="lp-hint">${escapeHtml(opts.hint)}</div>` : ""}
      </div>
-     <input class="lib-search" id="lp-search" placeholder="Suchen, z. B. Rudern" autocomplete="off" />
+     <input class="lib-search" id="lp-search" placeholder="${opts.onCustom ? "Suchen oder eigenen Namen tippen" : "Suchen, z. B. Rudern"}" autocomplete="off" />
      <div class="lib-chips lib-types" id="lp-types">
        <button type="button" class="lib-chip on" data-type="">Alle</button>
        ${EXERCISE_TYPES.map((t) => `<button type="button" class="lib-chip" data-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("")}
@@ -190,9 +191,20 @@ export function openLibraryPicker(title, onSelect, opts = {}) {
           .filter((x) => x.its.length)
           .map(({ t, its }) => `<div class="lp-sec">${escapeHtml(same.length ? `Weitere · ${t}` : t)}</div>${its.map(item).join("")}`)
           .join("");
-        list.innerHTML = items.length
-          ? (same.length ? `<div class="lp-sec">Gleiche Muskelgruppe: ${escapeHtml(opts.group)}</div>${same.map(item).join("")}` : "") + restHtml
-          : `<p class="muted" style="padding:8px 4px;">Nichts gefunden.</p>`;
+        const exact = items.some((e) => e.name.toLowerCase() === q.trim().toLowerCase());
+        const custom =
+          opts.onCustom && q.trim() && !exact
+            ? `<button type="button" class="sheet-item lp-custom" id="lp-custom"><span class="si-icon">✎</span><span style="flex:1;min-width:0;">Eigene Übung „${escapeHtml(q.trim())}“<span class="lp-meta">ohne 3D-Ansicht, Name frei gewählt</span></span></button>`
+            : "";
+        list.innerHTML =
+          custom +
+          (items.length
+            ? (same.length ? `<div class="lp-sec">Gleiche Muskelgruppe: ${escapeHtml(opts.group)}</div>${same.map(item).join("")}` : "") + restHtml
+            : `<p class="muted" style="padding:8px 4px;">Nichts in der Bibliothek gefunden.</p>`);
+        list.querySelector("#lp-custom")?.addEventListener("click", () => {
+          close();
+          opts.onCustom(q.trim());
+        });
         list.querySelectorAll("[data-id]").forEach((b) =>
           b.addEventListener("click", () => {
             close();

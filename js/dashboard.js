@@ -137,7 +137,7 @@ export async function renderHomeView(root, params, helpers) {
           <div class="widget-label">Nächstes Training</div>
           <div class="nt-day">${escapeHtml(nextDay.name)}</div>
           <div class="nt-meta">${escapeHtml(blockById.get(nextDay.block_id)?.name || "")}</div>
-          <div class="nt-cta">▶ Jetzt starten</div>
+          <div class="nt-cta">▶ Zum Training</div>
         </div>`
           : `
         <div class="widget">
@@ -222,12 +222,14 @@ export async function renderHomeView(root, params, helpers) {
       if (!name || !name.trim()) return;
       const { error: e1 } = await supabase.from("plans").update({ is_active: false }).eq("is_active", true);
       if (e1) return showErrorToast(helpers, e1);
-      const { error: e2 } = await supabase
+      const { data: np, error: e2 } = await supabase
         .from("plans")
-        .insert({ name: name.trim(), order_index: plans.length, is_active: true });
+        .insert({ name: name.trim(), order_index: plans.length, is_active: true })
+        .select()
+        .single();
       if (e2) return showErrorToast(helpers, e2);
       helpers.toast("Plan erstellt");
-      renderHomeView(root, {}, helpers);
+      helpers.push({ name: "planEditor", params: { planId: np.id } });
     });
 
     document.getElementById("goto-library")?.addEventListener("click", () => helpers.push({ name: "library" }));
@@ -237,25 +239,16 @@ export async function renderHomeView(root, params, helpers) {
     renderNotesButton(document.getElementById("goto-notes"), helpers);
     document.getElementById("ps-manage")?.addEventListener("click", () => helpers.push({ name: "plans" }));
 
+    // erst Übersicht (Tag wählen, Übungen ansehen), dann "Training starten"
     document.getElementById("next-training-cta")?.addEventListener("click", () => {
-      helpers.push({
-        name: "log",
-        params: {
-          dayId: nextDay.id,
-          dayName: nextDay.name,
-          blockId: nextDay.block_id,
-          blockName: blockById.get(nextDay.block_id)?.name,
-          planId: activePlan.id,
-          planName: activePlan.name,
-        },
-      });
+      helpers.push({ name: "trainingStart", params: { planId: activePlan.id, planName: activePlan.name } });
     });
 
     document.getElementById("goto-structure")?.addEventListener("click", () =>
-      helpers.push({ name: "blocks", params: { planId: activePlan.id, planName: activePlan.name } })
+      helpers.push({ name: "planEditor", params: { planId: activePlan.id } })
     );
     document.getElementById("goto-structure2")?.addEventListener("click", () =>
-      helpers.push({ name: "blocks", params: { planId: activePlan.id, planName: activePlan.name } })
+      helpers.push({ name: "planEditor", params: { planId: activePlan.id } })
     );
 
     document.getElementById("cal-prev").addEventListener("click", () => {
@@ -289,9 +282,9 @@ function drawEmptyOnboarding(root, helpers) {
   document.getElementById("create-first-plan").addEventListener("click", async () => {
     const name = prompt("Name deines Trainingsplans:", "Mein Trainingsplan");
     if (!name || !name.trim()) return;
-    const { error } = await supabase.from("plans").insert({ name: name.trim(), order_index: 0, is_active: true });
+    const { data: np, error } = await supabase.from("plans").insert({ name: name.trim(), order_index: 0, is_active: true }).select().single();
     if (error) return showErrorToast(helpers, error);
-    renderHomeView(root, {}, helpers);
+    helpers.push({ name: "planEditor", params: { planId: np.id } });
   });
 }
 
